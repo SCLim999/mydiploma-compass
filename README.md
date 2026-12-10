@@ -18,6 +18,10 @@ $env:ADMIN_KEY = "choose-a-long-secret"; node server.js
 
 **Passport QR code:** each saved passport shows a QR code that links to its report page, so students can keep it on their phone. The link uses the address the kiosk browser opened. So open the game at the server's network address (for example `http://192.168.1.20:3000`) or its domain, not `localhost`. If the kiosk is on `localhost`, the passport shows a warning for staff. The phones must be on a network that can reach the server.
 
+**Where the data is:** `data/compass.db`, a normal SQLite file that you can open in DB Browser for SQLite or copy at any time.
+- A visit is saved only when the student ticks the consent box on the start screen. Without it the game still works, but nothing is stored.
+- A visit is saved only when the game is opened through the server (`http://…:3000`), not by double-clicking `index.html`.
+
 If `ADMIN_KEY` is not set, the server makes a random key at startup and prints it. The database file is `data/compass.db`; set `DB_FILE` to change it. Delete the file to start a fresh Open Day.
 
 ## Files

@@ -14,8 +14,10 @@ const PUBLIC = path.join(__dirname, 'public');
 
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 const db = new DatabaseSync(DB_FILE);
+// Rollback-journal mode (not WAL): every write lands in compass.db itself, so the file is complete
+// when copied or opened in a viewer. Switching an old WAL database here also merges its -wal file.
 db.exec(`
-PRAGMA journal_mode = WAL;
+PRAGMA journal_mode = DELETE;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS students (
   id INTEGER PRIMARY KEY, visitor_id TEXT UNIQUE NOT NULL, school_level TEXT, avatar TEXT,
@@ -218,6 +220,9 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) json(res, bad ? 400 : 500, { error: bad ? e.message : 'server error' });
   }
 });
+
+// Close the database cleanly on Ctrl+C or a hosting stop signal.
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { server.close(); db.close(); process.exit(0); });
 
 server.listen(PORT, () => {
   console.log(`MyDiploma Compass on http://localhost:${PORT}  (admin: /admin.html)`);
