@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MyDiploma Compass</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div></div>
+  <main>
+    <div class="topbar">
+      <div class="brand"><span class="logo">🧭</span> MyDiploma Compass</div>
+      <div style="display:flex;gap:10px;align-items:center"><div id="status" class="pill" hidden></div><div id="lang" class="lang-switch no-print" role="group" aria-label="Language"></div></div>
+    </div>
+    <div id="app" aria-live="polite"></div>
+  </main>
+  <script src="engine.js"></script>
+  <script src="i18n.js"></script>
+  <script src="visuals.js"></script>
+  <script src="qr.js"></script>
+  <script src="report.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

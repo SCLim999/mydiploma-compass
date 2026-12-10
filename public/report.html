@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Future Passport · MyDiploma Compass</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><div class="cloud c1"></div><div class="cloud c2"></div></div>
+  <main>
+    <div class="topbar"><div class="brand"><span class="logo">🧭</span> MyDiploma Compass</div><div id="lang" class="lang-switch no-print" role="group" aria-label="Language"></div></div>
+    <div id="app"><div class="card">Loading your passport…</div></div>
+  </main>
+  <script src="engine.js"></script>
+  <script src="i18n.js"></script>
+  <script src="qr.js"></script>
+  <script src="report.js"></script>
+  <script>
+    (async () => {
+      const app = document.getElementById('app');
+      const card = (key) => { app.innerHTML = '<div class="card"></div>'; app.firstChild.textContent = I18N.t(key); };
+      let render = () => card('loading');
+      I18N.switcher(document.getElementById('lang'), () => render());
+      render();
+      const id = new URLSearchParams(location.search).get('id') || '';
+      const r = await fetch('/api/report/' + encodeURIComponent(id)).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      const meta = r && { ...r.meta, saved: true };
+      render = r ? () => renderReport(app, r.result, meta) : () => card('notFound');
+      render();
+    })();
+  </script>
+</body>
+</html>

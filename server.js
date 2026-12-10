@@ -1,0 +1,225 @@
+// MyDiploma Compass server: static files + JSON API over SQLite (Node's built-in node:sqlite, no npm install).
+// Run: node server.js   Env: PORT (3000), ADMIN_KEY (random if unset, printed at start), DB_FILE (data/compass.db)
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
+const E = require('./public/engine.js');
+
+const PORT = +process.env.PORT || 3000;
+const ADMIN_KEY = process.env.ADMIN_KEY || crypto.randomBytes(9).toString('base64url');
+const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data', 'compass.db');
+const PUBLIC = path.join(__dirname, 'public');
+
+fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+const db = new DatabaseSync(DB_FILE);
+db.exec(`
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS students (
+  id INTEGER PRIMARY KEY, visitor_id TEXT UNIQUE NOT NULL, school_level TEXT, avatar TEXT,
+  curious_about TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS consent_records (
+  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id), consent_text TEXT, given INTEGER NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS attempts (
+  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id), token TEXT NOT NULL, mode TEXT NOT NULL,
+  engine_version TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'started', started_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  completed_at TEXT, duration_sec INTEGER, overall REAL, counselling INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS answers (
+  attempt_id INTEGER NOT NULL REFERENCES attempts(id), question_id TEXT NOT NULL, value INTEGER NOT NULL, correct REAL, -- credit 0..1, NULL for rating items
+  PRIMARY KEY (attempt_id, question_id));
+CREATE TABLE IF NOT EXISTS scores (
+  attempt_id INTEGER NOT NULL REFERENCES attempts(id), kind TEXT NOT NULL, key TEXT NOT NULL, score REAL,
+  PRIMARY KEY (attempt_id, kind, key));
+CREATE TABLE IF NOT EXISTS matches (
+  attempt_id INTEGER NOT NULL REFERENCES attempts(id), discipline_id TEXT NOT NULL, score REAL, rank INTEGER,
+  PRIMARY KEY (attempt_id, discipline_id));
+`);
+
+// Older databases lack attempts.lang: add it once.
+if (!db.prepare('PRAGMA table_info(attempts)').all().some((c) => c.name === 'lang')) db.exec("ALTER TABLE attempts ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'");
+const LANGS = new Set(['en', 'ms', 'zh']);
+const CONSENT_TEXT = 'Save answers and results under an anonymous visitor ID for the report and programme improvement.';
+const LEVELS = new Set(['Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5', 'Form 6 / Pre-U', 'Other']);
+const DISC_IDS = new Set(E.DISCIPLINES.map((d) => d.id));
+const newVisitorId = () => 'MDC-' + Array.from(crypto.randomBytes(6), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+
+function json(res, code, body) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c) => { data += c; if (data.length > 100_000) { reject(new Error('too large')); req.destroy(); } });
+    req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch { reject(new Error('bad json')); } });
+  });
+}
+function isAdmin(req) {
+  const k = Buffer.from(String(req.headers['x-admin-key'] || ''));
+  const want = Buffer.from(ADMIN_KEY);
+  return k.length === want.length && crypto.timingSafeEqual(k, want);
+}
+
+function loadReport(visitorId) {
+  const a = db.prepare(`SELECT a.*, s.visitor_id, s.school_level FROM attempts a JOIN students s ON s.id = a.student_id
+    WHERE s.visitor_id = ? AND a.status = 'completed' ORDER BY a.id DESC LIMIT 1`).get(visitorId);
+  if (!a) return null;
+  const answers = Object.fromEntries(db.prepare('SELECT question_id, value FROM answers WHERE attempt_id = ?').all(a.id).map((r) => [r.question_id, r.value]));
+  const { clean, correct, ...result } = E.score(answers); // never send the answer key back
+  return { result, meta: { visitorId: a.visitor_id, date: a.completed_at.slice(0, 10), schoolLevel: a.school_level, mode: a.mode, counselling: !!a.counselling } };
+}
+
+// Item analysis for the current question-bank version: facility (mean credit) and discrimination
+// (facility among the top half of students by overall score minus the bottom half).
+function itemAnalysis(lang) {
+  const L = LANGS.has(lang) ? lang : null; // null = all languages
+  const rows = db.prepare(`SELECT ans.question_id q, ans.correct c, a.overall o FROM answers ans JOIN attempts a ON a.id = ans.attempt_id
+    WHERE a.status = 'completed' AND a.engine_version = ? AND (? IS NULL OR a.lang = ?) AND ans.correct IS NOT NULL`).all(E.VERSION, L, L);
+  const overall = db.prepare("SELECT overall FROM attempts WHERE status = 'completed' AND engine_version = ? AND (? IS NULL OR lang = ?) ORDER BY overall").all(E.VERSION, L, L).map((r) => r.overall);
+  const median = overall.length ? overall[Math.floor(overall.length / 2)] : 0;
+  const by = {};
+  for (const r of rows) {
+    const x = (by[r.q] ??= { n: 0, sum: 0, hi: [0, 0], lo: [0, 0] });
+    x.n++; x.sum += r.c;
+    const g = r.o >= median ? x.hi : x.lo; g[0] += r.c; g[1]++;
+  }
+  return E.QUESTIONS.map((q) => {
+    const x = by[q.id];
+    if (!x) return { id: q.id, n: 0 };
+    const disc = x.hi[1] && x.lo[1] ? x.hi[0] / x.hi[1] - x.lo[0] / x.lo[1] : null;
+    return { id: q.id, n: x.n, facility: Math.round((x.sum / x.n) * 100), discrimination: disc == null ? null : Math.round(disc * 100) / 100 };
+  });
+}
+
+const routes = {
+  'POST /api/start': async (req, res) => {
+    const b = await readBody(req);
+    if (b.consent !== true) return json(res, 400, { error: 'consent required to save' });
+    const mode = b.mode === 'full' ? 'full' : 'quick';
+    const level = LEVELS.has(b.schoolLevel) ? b.schoolLevel : null;
+    const curious = DISC_IDS.has(b.curiousAbout) ? b.curiousAbout : null;
+    const avatar = String(b.avatar || '').slice(0, 8);
+    const visitorId = newVisitorId(), token = crypto.randomBytes(16).toString('hex');
+    db.exec('BEGIN');
+    try {
+      const sid = db.prepare('INSERT INTO students (visitor_id, school_level, avatar, curious_about) VALUES (?, ?, ?, ?)').run(visitorId, level, avatar, curious).lastInsertRowid;
+      db.prepare('INSERT INTO consent_records (student_id, consent_text, given) VALUES (?, ?, 1)').run(sid, CONSENT_TEXT);
+      const attemptId = db.prepare('INSERT INTO attempts (student_id, token, mode, engine_version, lang) VALUES (?, ?, ?, ?, ?)').run(sid, token, mode, E.VERSION, LANGS.has(b.lang) ? b.lang : 'en').lastInsertRowid;
+      db.exec('COMMIT');
+      json(res, 200, { visitorId, attemptId: Number(attemptId), token });
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  },
+
+  'POST /api/submit': async (req, res) => {
+    const b = await readBody(req);
+    const a = db.prepare('SELECT * FROM attempts WHERE id = ?').get(Number(b.attemptId));
+    if (!a || a.token !== b.token) return json(res, 404, { error: 'attempt not found' });
+    if (a.status === 'completed') return json(res, 409, { error: 'already submitted' });
+    const r = E.score(b.answers); // re-score on the server: the browser's numbers are never trusted
+    if (!r.answered) return json(res, 400, { error: 'no valid answers' });
+    db.exec('BEGIN');
+    try {
+      const ins = db.prepare('INSERT INTO answers (attempt_id, question_id, value, correct) VALUES (?, ?, ?, ?)');
+      for (const [qid, v] of Object.entries(r.clean)) ins.run(a.id, qid, v, qid in r.correct ? r.correct[qid] : null);
+      const sc = db.prepare('INSERT INTO scores (attempt_id, kind, key, score) VALUES (?, ?, ?, ?)');
+      for (const [k, v] of Object.entries(r.aptitude)) sc.run(a.id, 'aptitude', k, v);
+      for (const [k, v] of Object.entries(r.interest)) sc.run(a.id, 'interest', k, v);
+      sc.run(a.id, 'readiness', 'readiness', r.readiness);
+      sc.run(a.id, 'overall', 'overall', r.overall);
+      const m = db.prepare('INSERT INTO matches (attempt_id, discipline_id, score, rank) VALUES (?, ?, ?, ?)');
+      r.matches.forEach((x, i) => m.run(a.id, x.id, x.score, i + 1));
+      const dur = Math.max(0, Math.min(86400, Math.round(Number(b.durationSec) || 0)));
+      db.prepare("UPDATE attempts SET status = 'completed', completed_at = CURRENT_TIMESTAMP, duration_sec = ?, overall = ? WHERE id = ?").run(dur, r.overall, a.id);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    const { clean, correct, ...result } = r;
+    json(res, 200, { result });
+  },
+
+  'POST /api/counselling': async (req, res) => {
+    const b = await readBody(req);
+    const out = db.prepare(`UPDATE attempts SET counselling = 1 WHERE id = (SELECT a.id FROM attempts a JOIN students s ON s.id = a.student_id
+      WHERE s.visitor_id = ? AND a.status = 'completed' ORDER BY a.id DESC LIMIT 1)`).run(String(b.visitorId || ''));
+    json(res, out.changes ? 200 : 404, { ok: !!out.changes });
+  },
+
+  'GET /api/admin/stats': (req, res) => {
+    if (!isAdmin(req)) return json(res, 401, { error: 'admin key required' });
+    const one = (sql) => db.prepare(sql).get();
+    const all = (sql) => db.prepare(sql).all();
+    json(res, 200, {
+      participants: one('SELECT COUNT(*) n FROM students').n,
+      started: one('SELECT COUNT(*) n FROM attempts').n,
+      completed: one("SELECT COUNT(*) n FROM attempts WHERE status = 'completed'").n,
+      counselling: one('SELECT COUNT(*) n FROM attempts WHERE counselling = 1').n,
+      duration: all("SELECT mode, ROUND(AVG(duration_sec)) avg_sec, COUNT(*) n FROM attempts WHERE status = 'completed' GROUP BY mode"),
+      aptitude: all("SELECT key, ROUND(AVG(score), 1) avg FROM scores WHERE kind = 'aptitude' GROUP BY key"),
+      interest: all("SELECT key, ROUND(AVG(score), 1) avg FROM scores WHERE kind = 'interest' GROUP BY key ORDER BY avg DESC"),
+      topMatches: all('SELECT discipline_id, COUNT(*) n FROM matches WHERE rank <= 3 GROUP BY discipline_id ORDER BY n DESC'),
+      curious: all('SELECT curious_about, COUNT(*) n FROM students WHERE curious_about IS NOT NULL GROUP BY curious_about ORDER BY n DESC'),
+      byLevel: all('SELECT school_level, COUNT(*) n FROM students GROUP BY school_level ORDER BY school_level'),
+      items: itemAnalysis(new URL(req.url, 'http://x').searchParams.get('lang')),
+      byLang: all('SELECT lang, COUNT(*) n FROM attempts GROUP BY lang ORDER BY n DESC'),
+      recent: all(`SELECT s.visitor_id, s.school_level, a.mode, a.status, a.started_at, a.duration_sec, a.overall, a.counselling,
+        (SELECT discipline_id FROM matches m WHERE m.attempt_id = a.id AND rank = 1) top1
+        FROM attempts a JOIN students s ON s.id = a.student_id ORDER BY a.id DESC LIMIT 200`),
+    });
+  },
+
+  'GET /api/admin/export.csv': (req, res) => {
+    if (!isAdmin(req)) return json(res, 401, { error: 'admin key required' });
+    const dims = E.DIMS.map((d) => d.id), discs = E.DISCIPLINES.map((d) => d.id);
+    const head = ['visitor_id', 'school_level', 'curious_about', 'mode', 'lang', 'engine_version', 'completed_at', 'duration_sec', 'counselling', 'overall', 'readiness',
+      ...dims.map((d) => 'apt_' + d), ...discs.map((d) => 'interest_' + d), ...discs.map((d) => 'match_' + d), 'top1', 'top2', 'top3'];
+    const rows = db.prepare(`SELECT a.id, s.visitor_id, s.school_level, s.curious_about, a.mode, a.lang, a.engine_version, a.completed_at, a.duration_sec, a.counselling, a.overall
+      FROM attempts a JOIN students s ON s.id = a.student_id WHERE a.status = 'completed' ORDER BY a.id`).all();
+    const sc = db.prepare('SELECT kind, key, score FROM scores WHERE attempt_id = ?');
+    const mt = db.prepare('SELECT discipline_id, score, rank FROM matches WHERE attempt_id = ? ORDER BY rank');
+    // Quote every field; prefix formula-looking cells so spreadsheets do not execute them.
+    const cell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const lines = [head.map(cell).join(',')];
+    for (const r of rows) {
+      const s = Object.fromEntries(sc.all(r.id).map((x) => [x.kind + ':' + x.key, x.score]));
+      const m = mt.all(r.id);
+      const ms = Object.fromEntries(m.map((x) => [x.discipline_id, x.score]));
+      lines.push([r.visitor_id, r.school_level, r.curious_about, r.mode, r.lang, r.engine_version, r.completed_at, r.duration_sec, r.counselling, r.overall, s['readiness:readiness'],
+        ...dims.map((d) => s['aptitude:' + d]), ...discs.map((d) => s['interest:' + d]), ...discs.map((d) => ms[d]), ...m.slice(0, 3).map((x) => x.discipline_id)].map(cell).join(','));
+    }
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="mydiploma-compass.csv"' });
+    res.end('﻿' + lines.join('\r\n'));
+  },
+};
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    const route = routes[`${req.method} ${url.pathname}`];
+    if (route) return await route(req, res);
+    if (req.method === 'GET' && url.pathname.startsWith('/api/report/')) {
+      const r = loadReport(decodeURIComponent(url.pathname.slice(12)));
+      return r ? json(res, 200, r) : json(res, 404, { error: 'not found' });
+    }
+    if (req.method !== 'GET') return json(res, 404, { error: 'not found' });
+    const file = path.join(PUBLIC, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(PUBLIC + path.sep)) return json(res, 403, { error: 'forbidden' });
+    fs.readFile(file, (err, data) => {
+      if (err) return json(res, 404, { error: 'not found' });
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  } catch (e) {
+    const bad = /too large|bad json/.test(e.message);
+    if (!bad) console.error(e);
+    if (!res.headersSent) json(res, bad ? 400 : 500, { error: bad ? e.message : 'server error' });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`MyDiploma Compass on http://localhost:${PORT}  (admin: /admin.html)`);
+  if (!process.env.ADMIN_KEY) console.log(`ADMIN_KEY not set; this run's admin key is: ${ADMIN_KEY}`);
+});

@@ -1,0 +1,99 @@
+// Engine self-check: node test.js
+const assert = require('node:assert');
+const E = require('./public/engine.js');
+
+assert.strictEqual(E.ALL.length, 54, '54 assessment items');
+const count = (d) => E.QUESTIONS.filter((q) => q.dim === d).length;
+assert.deepStrictEqual(E.DIMS.map((d) => count(d.id)), [8, 8, 6, 6, 4, 4]);
+for (const d of E.DISCIPLINES) assert.strictEqual(Object.values(d.w).reduce((a, b) => a + b, 0), 100, d.id + ' weights total 100');
+for (const q of E.QUESTIONS) {
+  assert.ok(q.answer >= 0 && q.answer < q.options.length, q.id + ' answer in range');
+  assert.strictEqual(new Set(q.options).size, q.options.length, q.id + ' options unique');
+}
+
+// Quick mode: 18 items, every discipline has at least one interest item.
+for (let i = 0; i < 50; i++) {
+  const p = E.pick('quick');
+  const items = Object.values(p).flat();
+  assert.strictEqual(items.length, 18);
+  assert.strictEqual(new Set(items.map((x) => x.id)).size, 18, 'no repeats');
+  const ids = new Set(items.map((x) => x.id));
+  for (const d of E.DISCIPLINES) assert.ok(d.interest.some((id) => ids.has(id)), d.id + ' interest covered');
+}
+assert.strictEqual(Object.values(E.pick('full')).flat().length, 54);
+
+// Perfect answers and max ratings give 100 everywhere.
+const perfect = {};
+for (const q of E.QUESTIONS) perfect[q.id] = q.answer;
+for (const q of [...E.INTEREST, ...E.READINESS]) perfect[q.id] = 5;
+const top = E.score(perfect);
+assert.ok(Object.values(top.aptitude).every((v) => v === 100));
+assert.strictEqual(top.overall, 100);
+assert.ok(top.matches.every((m) => m.score === 100 && m.band === 'Strong area to explore'));
+
+// Hand-checked case: only Computing interest rated high, everything else wrong/low.
+const a = { Q21: 0, Q22: 1, Q16: 0, I01: 5, I02: 5, I03: 1, L01: 3 };
+const r = E.score(a);
+assert.strictEqual(r.aptitude.computational, 100);
+assert.strictEqual(r.aptitude.logical, 0);
+assert.strictEqual(r.aptitude.numerical, null);
+// Computing: A_d = (0*25 + 100*25)/50 = 50; I_d = 100; R = 60 → (30 + 30 + 6)/1.0 = 66
+assert.strictEqual(r.matches.find((m) => m.id === 'D1').score, 66);
+assert.strictEqual(r.top3[0].id, 'D1');
+
+// Scenario items: credit per option, best option = answer with credit 1, and partial credit is scored.
+const scen = E.QUESTIONS.filter((q) => q.credit);
+assert.strictEqual(scen.length, 8);
+for (const q of scen) {
+  assert.strictEqual(q.credit.length, q.options.length, q.id + ' credit per option');
+  assert.strictEqual(q.credit[q.answer], 1, q.id + ' answer has full credit');
+  assert.ok(q.credit.every((c) => c >= 0 && c <= 1));
+}
+// Q13 (level 1) best + Q14 (level 2) half credit → (1×1 + 0.5×2) / 3 = 66.7
+const q14half = E.BY_ID.Q14.credit.indexOf(0.5);
+const pc = E.score({ Q13: E.BY_ID.Q13.answer, Q14: q14half });
+assert.strictEqual(pc.aptitude.analytical, 66.7);
+assert.strictEqual(pc.correct.Q14, 0.5);
+
+// Tampered input is ignored.
+assert.strictEqual(E.score({ Q1: 99, I01: 7, X9: 1, Q2: '0', L01: 2.5 }).answered, 0);
+console.log('engine ok');
+
+// Translations: every UI key, question, option list and label exists in BM and Chinese.
+const I = require('./public/i18n.js');
+for (const lang of ['ms', 'zh']) {
+  const C = I.CONTENT[lang], U = I.UI[lang];
+  for (const k of Object.keys(I.UI.en)) assert.ok(k in U, `${lang} UI ${k}`);
+  assert.strictEqual(U.levels.length, I.UI.en.levels.length, `${lang} levels`);
+  for (const q of E.ALL) {
+    const x = C.q[q.id];
+    assert.ok(x && x.t, `${lang} ${q.id} text`);
+    if (!q.options) continue;
+    if (q.blocks) { assert.strictEqual((x.b || []).length, q.blocks.length, `${lang} ${q.id} blocks`); continue; }
+    // Options with words must be translated; pure numbers, RM amounts and single letters may stay.
+    const needs = q.options.some((o) => /[a-z]{2,}/i.test(o.replace(/^RM\d+$/, '')));
+    if (needs || x.o) assert.strictEqual((x.o || []).length, q.options.length, `${lang} ${q.id} options`);
+  }
+  for (const d of E.DISCIPLINES) assert.strictEqual(C.disc[d.id].length, 3, `${lang} ${d.id}`);
+  for (const d of E.DIMS) { assert.strictEqual(C.dim[d.id].length, 2); assert.ok(C.sug[d.id], `${lang} sug ${d.id}`); }
+  for (const s of E.STAGES) assert.strictEqual(C.stage[s.id].length, 2);
+  for (const p of ['Explorer', 'Analytical Thinker', 'Technical Creator', 'Creative Innovator', 'Business Strategist', 'Scientific Explorer']) assert.strictEqual(C.profile[p].length, 3, `${lang} ${p}`);
+  for (const b of ['Strong area to explore', 'Good area to explore', 'Possible area of interest', 'Less evident match']) assert.ok(C.band[b]);
+  for (const k of ['strong-strong', 'strong-developing', 'developing-strong', 'developing-developing']) assert.ok(C.quad[k]);
+  assert.strictEqual(C.scale.length, 5); assert.strictEqual(C.agree.length, 5);
+}
+// Every profile and band the engine can produce has a translation key.
+const res = E.score(perfect);
+for (const p of res.profiles) assert.ok(I.CONTENT.ms.profile[p.name]);
+console.log('translations ok');
+
+// Robot puzzle: only Move → Turn → Pick up reaches the star, and the stored answer index matches it.
+const V = require('./public/visuals.js');
+const wins = E.PERMS.filter((p) => V.runRobot(p.map((i) => V.BLOCKS[i])).at(-1).has);
+assert.deepStrictEqual(wins, [[0, 1, 2]]);
+assert.strictEqual(E.BY_ID.Q37.answer, 0);
+for (let i = 0; i < 30; i++) { const q37 = Object.values(E.pick('full')).flat().find((x) => x.id === 'Q37'); assert.notDeepStrictEqual(q37.blockOrder, [0, 1, 2]); }
+// Every visual is keyed to a real question and option.
+for (const id of Object.keys(V.STEM)) assert.ok(E.BY_ID[id], 'stem ' + id);
+for (const [id, opts] of Object.entries(V.OPT)) assert.strictEqual(opts.length, E.BY_ID[id].options.length, 'option pictures ' + id);
+console.log('visuals ok');

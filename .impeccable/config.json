@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/style.css"
+        ],
+        "createdAt": "2026-12-10T06:22:37.813Z",
+        "reason": "Claude triage: L80 is the floating-island grass lip (inset 0 -6px shadow on a rounded island shape matching the user's reference image), not a card side accent"
+      }
+    ]
+  }
+}

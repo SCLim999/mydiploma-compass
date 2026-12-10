@@ -1,0 +1,9 @@
+# Visitor database: holds student answers, never commit
+data/
+*.db
+*.db-wal
+*.db-shm
+node_modules/
+# Local Claude/preview settings (contains a local admin key)
+.claude/
+.impeccable/hook.cache.json

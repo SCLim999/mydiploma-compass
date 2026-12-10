@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · MyDiploma Compass</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <div class="topbar"><div class="brand"><span class="logo">🧭</span> MyDiploma Compass · Open Day dashboard</div></div>
+    <div id="login" class="card" style="max-width:460px;margin:0 auto">
+      <label for="key">Admin key</label>
+      <input type="password" id="key" autocomplete="current-password">
+      <div class="btn-row"><button class="btn" id="enter">Open dashboard</button></div>
+      <p class="note" id="err"></p>
+    </div>
+    <div id="dash" hidden></div>
+  </main>
+  <script src="engine.js"></script>
+  <script src="qr.js"></script>
+  <script src="report.js"></script>
+  <script>
+    const esc = window.escHtml;
+    const disc = Object.fromEntries(MDC.DISCIPLINES.map((d) => [d.id, d]));
+    const dim = Object.fromEntries(MDC.DIMS.map((d) => [d.id, d]));
+    let key = sessionStorage.getItem('mdcKey') || '';
+    let itemLang = '';
+    const get = (p) => fetch(p, { headers: { 'x-admin-key': key } });
+
+    const bar = (label, v, max, suffix = '') =>
+      `<div class="bar"><span>${esc(label)}</span><div class="track"><div class="fill" style="width:${max ? (v / max) * 100 : 0}%"></div></div><b>${v ?? '-'}${suffix}</b></div>`;
+    const card = (title, inner, note = '') => `<section class="card section"><h3>${title}</h3>${inner}${note ? `<p class="note">${note}</p>` : ''}</section>`;
+
+    async function load() {
+      const r = await get('/api/admin/stats?lang=' + itemLang);
+      if (r.status === 401) { sessionStorage.removeItem('mdcKey'); document.getElementById('err').textContent = 'Wrong admin key.'; return; }
+      const s = await r.json();
+      sessionStorage.setItem('mdcKey', key);
+      document.getElementById('login').hidden = true;
+      const dash = document.getElementById('dash'); dash.hidden = false;
+      const rate = s.started ? Math.round((s.completed / s.started) * 100) : 0;
+      const maxTop = Math.max(1, ...s.topMatches.map((x) => x.n)), maxCur = Math.max(1, ...s.curious.map((x) => x.n));
+      dash.innerHTML = `
+        <section class="card"><div class="grid kpis">
+          <div class="kpi"><b>${s.participants}</b>Participants</div>
+          <div class="kpi"><b>${rate}%</b>Completion rate (${s.completed}/${s.started})</div>
+          <div class="kpi"><b>${s.counselling}</b>Asked for counselling</div>
+          <div class="kpi"><b>${s.duration.map((d) => `${Math.round(d.avg_sec / 60)}m`).join(' / ') || '-'}</b>Avg time (${s.duration.map((d) => d.mode).join(' / ') || 'mode'})</div>
+        </div>
+        <p class="note">Language: ${s.byLang.map((x) => `${esc(x.lang)} ${x.n}`).join(' · ') || '-'}</p>
+        <div class="btn-row" style="justify-content:flex-start"><button class="btn secondary" id="csv">Export CSV</button><button class="btn secondary" id="refresh">Refresh</button></div></section>
+        <div class="two" style="align-items:start">
+          ${card('Top-3 recommendations (aptitude + interest match)', `<div class="bars">${s.topMatches.map((x) => bar(disc[x.discipline_id].short, x.n, maxTop)).join('') || '<p class="note">No data yet</p>'}</div>`)}
+          ${card('Programme curiosity (what visitors said)', `<div class="bars">${s.curious.map((x) => bar(disc[x.curious_about].short, x.n, maxCur)).join('') || '<p class="note">No data yet</p>'}</div>`,
+            'Popularity, kept separate from aptitude on purpose.')}
+          ${card('Average aptitude by dimension', `<div class="bars">${s.aptitude.map((x) => bar(dim[x.key].short, x.avg, 100, '%')).join('') || '<p class="note">No data yet</p>'}</div>`)}
+          ${card('Average interest by area', `<div class="bars">${s.interest.map((x) => bar(disc[x.key].short, x.avg, 100, '%')).join('') || '<p class="note">No data yet</p>'}</div>`)}
+        </div>
+        ${card(`Question analysis · ${esc(MDC.VERSION)}`, `<label for="il" style="margin-top:0">Language</label><select id="il" style="max-width:220px;margin-bottom:10px">${[['', 'All languages'], ['en', 'English'], ['ms', 'Bahasa Melayu'], ['zh', 'Chinese']].map(([v, l]) => `<option value="${v}" ${v === itemLang ? 'selected' : ''}>${l}</option>`).join('')}</select><div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Question</th><th>Dimension</th><th>Answers</th>
+            <th>Facility</th><th>Separation</th><th>Level now → suggested</th><th>Check</th></tr></thead><tbody>
+          ${s.items.map((x) => {
+            const q = MDC.BY_ID[x.id];
+            const sug = x.n ? (x.facility >= 80 ? 1 : x.facility >= 50 ? 2 : 3) : null;
+            const flag = x.n < 10 ? 'Need more data' : x.facility >= 90 ? '⚠ Too easy' : x.facility < 30 ? '⚠ Too hard'
+              : x.n >= 20 && x.discrimination != null && x.discrimination < 0.1 ? '⚠ Weak separation' : '✓ OK';
+            return `<tr><td>${esc(x.id)}</td><td>${esc(q.text)}</td><td>${esc(dim[q.dim].short)}</td><td>${x.n}</td>
+              <td>${x.n ? x.facility + '%' : '-'}</td><td>${x.discrimination ?? '-'}</td>
+              <td>${q.level}${sug && sug !== q.level ? ` → <b>${sug}</b>` : ''}</td><td>${flag}</td></tr>`;
+          }).join('')}</tbody></table></div>`,
+          'Facility = average credit students earned on the question (higher means easier). Separation = facility among the top half of students minus the bottom half; aim for 0.2 or more. Suggested level: 1 when facility is 80% or more, 2 at 50–79%, 3 below 50%. Only the current question-bank version is counted; judge after about 30 answers.')}
+        ${card('Recent visitors', `<div style="overflow-x:auto"><table><thead><tr><th>Visitor ID</th><th>Level</th><th>Mode</th><th>Status</th><th>Started (UTC)</th><th>Overall</th><th>Top match</th><th>Counselling</th></tr></thead><tbody>
+          ${s.recent.map((x) => `<tr><td>${x.status === 'completed' ? `<a href="report.html?id=${encodeURIComponent(x.visitor_id)}" target="_blank">${esc(x.visitor_id)}</a>` : esc(x.visitor_id)}</td>
+            <td>${esc(x.school_level || '-')}</td><td>${esc(x.mode)}</td><td>${esc(x.status)}</td><td>${esc(x.started_at)}</td>
+            <td>${x.overall ?? '-'}</td><td>${x.top1 ? esc(disc[x.top1].short) : '-'}</td><td>${x.counselling ? '✓' : ''}</td></tr>`).join('')}
+          </tbody></table></div>`)}`;
+      document.getElementById('refresh').onclick = load;
+      document.getElementById('il').onchange = (e) => { itemLang = e.target.value; load(); };
+      document.getElementById('csv').onclick = async () => {
+        const blob = await (await get('/api/admin/export.csv')).blob();
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'mydiploma-compass.csv' });
+        a.click(); URL.revokeObjectURL(a.href);
+      };
+    }
+    document.getElementById('enter').onclick = () => { key = document.getElementById('key').value; load(); };
+    document.getElementById('key').onkeydown = (e) => e.key === 'Enter' && document.getElementById('enter').click();
+    if (key) load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+# MyDiploma Compass
+
+Gamified diploma discovery for Open Day: four island challenges, then a personal Future Passport.
+
+## Run
+
+Needs Node.js 22.13 or newer. It has no npm dependencies; SQLite comes from Node's built-in `node:sqlite`.
+
+```powershell
+$env:ADMIN_KEY = "choose-a-long-secret"; node server.js
+```
+
+- Game: http://localhost:3000
+- Admin dashboard: http://localhost:3000/admin.html (enter the `ADMIN_KEY` value)
+- Report link: http://localhost:3000/report.html?id=MDC-XXXXXX
+- Engine self-check: `node test.js`
+- QR self-check: `npm i --no-save jsqr@1.4.0`, then `node test-qr.js` (jsQR is used only for this test)
+
+**Passport QR code:** each saved passport shows a QR code that links to its report page, so students can keep it on their phone. The link uses the address the kiosk browser opened. So open the game at the server's network address (for example `http://192.168.1.20:3000`) or its domain, not `localhost`. If the kiosk is on `localhost`, the passport shows a warning for staff. The phones must be on a network that can reach the server.
+
+If `ADMIN_KEY` is not set, the server makes a random key at startup and prints it. The database file is `data/compass.db`; set `DB_FILE` to change it. Delete the file to start a fresh Open Day.
+
+## Files
+
+| File | What it holds |
+|------|---------------|
+| `public/engine.js` | All 54 items, the Quick (18-item) and Full (54-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
+| `public/app.js` | The game flow: welcome screen, island map, questions, badges and kiosk idle reset (3 minutes). |
+| `public/report.js` | The Future Passport, sections A to F, with an SVG radar chart. |
+| `public/admin.html` | Open Day metrics and CSV export. |
+| `server.js` | Static files, the JSON API and the SQLite schema. |
+
+## Languages
+
+The game and the Future Passport are available in English, Bahasa Melayu and Simplified Chinese. Switch with the buttons at the top right of every screen. The choice is remembered on that device. The passport QR link opens in the language the student used.
+
+- All translations live in `public/i18n.js`. Any missing text falls back to English.
+- `node test.js` checks that every screen label, question, option and passport text exists in all three languages.
+- Each attempt records its language. It appears in the CSV, and the admin question analysis can be filtered by language. This shows whether a translation makes a question harder.
+- The admin dashboard stays in English.
+- Have language teachers review the translated questions before Open Day. A small wording change can change a logic question's answer.
+
+## Visual questions
+
+`public/visuals.js` draws pictures for these questions:
+
+- Q3: the shape sequence.
+- Q9 and Q29: a cube.
+- Q31: the rotation question.
+- Q10, Q17, Q30 and Q31: picture answer options.
+
+Every picture keeps its text label, so it still works with screen readers and in all three languages.
+
+**Q37, the robot puzzle**, replaces the spec's Q4. Students tap three instruction blocks in order, then press Run, and the robot acts out their program on a grid. The robot picks up only what is directly in front of it, so students have to work out the order rather than read it from the question. Only Move forward → Turn right → Pick up reaches the star, and `node test.js` checks this. The blocks always start in a shuffled, unsolved order.
+
+Q37 has a new id, so answers saved for the old Q4 are ignored rather than misread. The question bank is now version `qb-1.2.0`.
+
+## Changing questions or weights
+
+Edit `public/engine.js`, then bump `VERSION`. Every attempt stores the version that scored it. Then run `node test.js`, which checks that each weight column adds up to 100, the item counts, and the answer keys.
+
+## Checking question quality
+
+The admin dashboard's **Question analysis** table covers the current question-bank version only:
+
+- **Facility:** the average credit students earned on a question.
+- **Separation:** how much better the top half of students did than the bottom half.
+- **Suggested level:** a difficulty level worked out from facility.
+
+Questions marked too easy, too hard or weak separation need rewriting. Wait for about 30 answers per question before judging.
+
+The 8 creative and analytical questions are scenarios where every option is plausible. Each option earns a credit of 1, 0.5, 0.25 or 0. Academic staff should review those credits.
+
+## Scoring (as specified)
+
+- Aptitude per dimension: percent correct, weighted by difficulty level (1 to 3).
+- Interest and readiness: sum of ratings ÷ (5 × items) × 100.
+- Overall: A×0.5 + I×0.3 + R×0.2.
+- Match per discipline: A_d×0.6 + I_d×0.3 + R×0.1. A_d uses the spec's weight matrix.
+- When a part has no answers, it is left out and the remaining weights are rescaled. In Quick mode this happens to unanswered interest items.
+
+The server scores the answers again itself, so a browser cannot submit its own numbers. Reports never include the answer key.
+
+All weights are the spec's initial hypotheses. Results are for discovery only, not for admission decisions.
