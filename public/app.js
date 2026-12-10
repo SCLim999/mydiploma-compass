@@ -36,7 +36,7 @@
   function welcome() {
     S.finished = false;
     app.innerHTML = `
-      <div class="hero"><h1>${esc(t('hero1'))}<br>${esc(t('hero2'))}</h1>
+      <div class="hero"><h1>${esc(t('hero1'))}<br>${esc(t('hero2'))}</h1>${DOODLE.squiggle()}
         <p>${esc(t('heroSub'))}</p></div>
       <div class="card" style="max-width:760px;margin:0 auto">
         <label>${esc(t('chooseAvatar'))}</label>
@@ -76,24 +76,27 @@
 
   function map() {
     const stages = MDC.STAGES;
-    const islands = [...stages.map((st, i) => ({ ...st, ...I18N.stage(st), i })), { id: 'passport', name: t('passport'), icon: '🎓', blurb: t('passportBlurb'), i: stages.length }];
+    const stops = [...stages.map((st, i) => ({ ...st, ...I18N.stage(st), i })), { id: 'passport', name: t('passport'), blurb: t('passportBlurb'), i: stages.length }];
+    const NOTES = ['note-y', 'note-p', 'note-g', 'note-b', 'note-y'], TILT = [-2, 1.5, -1, 2, -1.5];
     app.innerHTML = `
-      <div class="hero"><h2>${esc(t(S.done.length === stages.length ? 'mapDone' : 'mapBrief'))}</h2></div>
-      <div class="map"><div class="bridge"></div>
-        ${islands.map((st) => {
-          const state = S.done.includes(st.id) ? 'done' : st.i === S.done.length ? 'current' : st.i > S.done.length ? 'locked' : '';
+      <div class="hero"><h2>${esc(t(S.done.length === stages.length ? 'mapDone' : 'mapBrief'))}</h2>${DOODLE.squiggle()}</div>
+      <div class="trail">
+        ${stops.map((st) => {
+          const state = S.done.includes(st.id) ? 'done' : st.i === S.done.length ? 'current' : 'locked';
           const count = st.id === 'passport' ? '' : t('nQuestions', { n: S.plan[st.id].length });
-          return `<button class="island ${state}" data-i="${st.i}" ${state === 'locked' || state === 'done' ? 'aria-disabled="true"' : ''}>
-            <div class="float" style="display:flex;flex-direction:column;align-items:center;width:100%;position:relative">
-              ${state === 'current' ? `<div class="avatar-on-map" aria-hidden="true">${S.avatar}</div>` : ''}
-              <div class="top">${st.icon}</div><div class="rock"></div>
-            </div>
-            <div class="label">${esc(st.name)}<small>${esc(st.blurb)}</small><small>${esc(count)}</small></div>
+          return `<button class="stop sticky ${NOTES[st.i]} ${state}" style="--r:${TILT[st.i]}deg" data-i="${st.i}" ${state !== 'current' ? 'aria-disabled="true"' : ''}>
+            ${state === 'current' ? `<span class="here" aria-hidden="true"><span class="av">${S.avatar}</span>${DOODLE.arrow(46)}${esc(t('youAreHere'))}</span>` : ''}
+            ${state === 'done' ? `<span class="stamp" aria-label="done">${DOODLE.check(30)}</span>` : ''}
+            ${DOODLE[DOODLE.STAGE[st.id]](44)}
+            <span class="name">${esc(st.name)}</span>
+            <span class="blurb">${esc(st.blurb)}</span>
+            <span class="count">${esc(count)}</span>
+            ${st.i < stages.length ? `<span class="next">${DOODLE.arrow(40)}</span>` : ''}
           </button>`;
         }).join('')}
       </div>
-      <div class="badges">${S.done.map((id) => `<span class="badge">🏅 ${esc(I18N.stage(stages.find((s) => s.id === id)).name)}</span>`).join('')}</div>`;
-    app.querySelectorAll('.island.current').forEach((b) => (b.onclick = () => {
+      <div class="badges">${S.done.map((id) => `<span class="badge">${DOODLE.star(22)} ${esc(I18N.stage(stages.find((s) => s.id === id)).name)}</span>`).join('')}</div>`;
+    app.querySelectorAll('.stop.current').forEach((b) => (b.onclick = () => {
       const i = +b.dataset.i;
       if (i === stages.length) return finish();
       S.stage = i; S.idx = 0; show(ask);
@@ -109,7 +112,7 @@
     app.innerHTML = `
       <div class="progress" role="progressbar" aria-valuenow="${answered}" aria-valuemax="${total}"><div style="width:${(answered / total) * 100}%"></div></div>
       <div class="card question">
-        <span class="tag">${st.icon} ${esc(I18N.stage(st).name)} · ${S.idx + 1} / ${items.length}</span>
+        <span class="tag">${DOODLE[DOODLE.STAGE[st.id]](26)} ${esc(I18N.stage(st).name)} · ${S.idx + 1} / ${items.length}</span>
         <h2>${esc(tq.text)}</h2>
         ${q.code ? `<pre class="code" lang="en">${esc(q.code)}</pre>` : ''}
         ${VIS.STEM[q.id] ? `<div class="stem-vis">${VIS.STEM[q.id]()}</div>` : ''}
@@ -167,7 +170,7 @@
 
   function cleared(st) {
     app.innerHTML = `<div class="card cleared" style="max-width:560px;margin:40px auto">
-      <div class="big" aria-hidden="true">🏅</div><h2>${esc(t('cleared', { name: I18N.stage(st).name }))}</h2>
+      <div class="big" aria-hidden="true">${DOODLE.star(84)}</div><h2>${esc(t('cleared', { name: I18N.stage(st).name }))}</h2>
       <p>${esc(t('clearedSub'))}</p>
       <div class="btn-row"><button class="btn" id="next">${esc(t('continue'))}</button></div></div>`;
     app.querySelector('#next').onclick = () => show(map);

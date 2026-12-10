@@ -78,10 +78,10 @@
   }
   function robotSvg(s) {
     const n = 64, g = [];
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g.push(`<rect x="${x * n + 2}" y="${y * n + 2}" width="${n - 4}" height="${n - 4}" rx="10" fill="${(x + y) % 2 ? '#e3f3ff' : '#eef7ff'}"/>`);
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g.push(`<rect x="${x * n + 2}" y="${y * n + 2}" width="${n - 4}" height="${n - 4}" rx="10" fill="#fffdf8" stroke="#c9d8e6" stroke-width="1.5" stroke-dasharray="4 3"/>`);
     if (!s.has) g.push(`<text x="${STAR.x * n + n / 2}" y="${STAR.y * n + n / 2 + 10}" text-anchor="middle" font-size="30">⭐</text>`);
     const cx = s.x * n + n / 2, cy = s.y * n + n / 2;
-    g.push(`<g transform="translate(${cx} ${cy}) rotate(${s.dir * 90})" style="transition:transform .4s"><polygon points="0,-30 9,-20 -9,-20" fill="${C.violet}"/></g>`);
+    g.push(`<g transform="translate(${cx} ${cy}) rotate(${s.dir * 90})" style="transition:transform .4s"><polygon points="0,-30 9,-20 -9,-20" fill="#d64535"/></g>`);
     g.push(`<text x="${cx}" y="${cy + 11}" text-anchor="middle" font-size="30">🤖</text>`);
     if (s.has) g.push(`<text x="${cx + 18}" y="${cy - 12}" font-size="18">⭐</text>`);
     return svg(3 * n, 3 * n, g.join(''), 'robot grid');
