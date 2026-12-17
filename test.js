@@ -11,12 +11,17 @@ for (const q of E.QUESTIONS) {
   assert.strictEqual(new Set(q.options).size, q.options.length, q.id + ' options unique');
 }
 
-// Quick mode: 18 items, every discipline has at least one interest item.
+// Quick mode: 27 items, 3 per skill across more than one difficulty level, every discipline has an interest item.
 for (let i = 0; i < 50; i++) {
   const p = E.pick('quick');
   const items = Object.values(p).flat();
-  assert.strictEqual(items.length, 18);
-  assert.strictEqual(new Set(items.map((x) => x.id)).size, 18, 'no repeats');
+  assert.strictEqual(items.length, 27);
+  assert.strictEqual(new Set(items.map((x) => x.id)).size, 27, 'no repeats');
+  for (const d of E.DIMS) {
+    const mine = items.filter((x) => x.dim === d.id);
+    assert.strictEqual(mine.length, 3, d.id + ' has 3 questions');
+    assert.ok(new Set(mine.map((x) => x.level)).size >= 2, d.id + ' mixes difficulty levels');
+  }
   const ids = new Set(items.map((x) => x.id));
   for (const d of E.DISCIPLINES) assert.ok(d.interest.some((id) => ids.has(id)), d.id + ' interest covered');
 }
@@ -28,6 +33,7 @@ for (const q of E.QUESTIONS) perfect[q.id] = q.answer;
 for (const q of [...E.INTEREST, ...E.READINESS]) perfect[q.id] = 5;
 const top = E.score(perfect);
 assert.ok(Object.values(top.aptitude).every((v) => v === 100));
+assert.deepStrictEqual(top.aptCount, Object.fromEntries(E.DIMS.map((d) => [d.id, E.QUESTIONS.filter((q) => q.dim === d.id).length])), 'aptCount counts answered questions per skill');
 assert.strictEqual(top.overall, 100);
 assert.ok(top.matches.every((m) => m.score === 100 && m.band === 'Strong area to explore'));
 

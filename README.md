@@ -28,7 +28,7 @@ If `ADMIN_KEY` is not set, the server makes a random key at startup and prints i
 
 | File | What it holds |
 |------|---------------|
-| `public/engine.js` | All 54 items, the Quick (18-item) and Full (54-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
+| `public/engine.js` | All 54 items, the Quick (27-item: 3 per skill, mixed difficulty) and Full (54-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
 | `public/app.js` | The game flow: welcome screen, challenge map, questions, badges and kiosk idle reset (3 minutes). |
 | `public/theme.js` | The three looks: which stylesheet loads, icons, and wording that differs by look. |
 | `public/theme-*.css` | One stylesheet per look: `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |

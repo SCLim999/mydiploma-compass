@@ -24,6 +24,15 @@
   const bar = (label, v, kind = 'hp', icon = '') =>
     `<div class="bar ${kind}"><span>${icon}${esc(label)}</span><div class="track"><div class="fill" style="width:${v ?? 0}%"></div></div><b>${pts(v)}</b></div>`;
 
+  // "Each skill score is based on 3 questions" (a range when skills differ, as in Full mode).
+  function basis(r, meta) {
+    const n = Object.values(r.aptCount || {}).filter((x) => x > 0);
+    if (!n.length) return '';
+    const lo = Math.min(...n), hi = Math.max(...n);
+    const hint = meta.mode === 'full' ? '' : I18N.t('sentSep') + I18N.t('fullHint');
+    return `<p class="note">${esc(I18N.t('basedOn', { n: lo === hi ? lo : `${lo}–${hi}` }))}${esc(hint)}</p>`;
+  }
+
   // meta: { visitorId, date, schoolLevel (English value), mode, saved, counselling }
   window.renderReport = function (el, r, meta) {
     const t = I18N.t, dims = DIM();
@@ -62,7 +71,7 @@
       </section>
 
       <section class="section two">
-        <div>${H('secB')}${radar(r.aptitude)}</div>
+        <div>${H('secB')}${radar(r.aptitude)}${basis(r, meta)}</div>
         <div>
           ${H('secC')}
           <div class="bars">${int.map((x) => bar(I18N.disc(x.d).short, x.v, 'mp', THEME.icon(x.d.id, 18))).join('')}</div>

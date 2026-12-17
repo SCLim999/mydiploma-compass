@@ -2,7 +2,7 @@
 // Shared by the browser (window.MDC) and the server (require), so the server can re-score submitted answers.
 (function (root) {
   'use strict';
-  const VERSION = 'qb-1.2.0'; // bump when questions, weights or scoring rules change; stored on every attempt
+  const VERSION = 'qb-1.3.0'; // bump when questions, weights or scoring rules change; stored on every attempt
 
   const DIMS = [
     { id: 'logical', name: 'Logical reasoning', short: 'Logical', marks: 12 },
@@ -167,8 +167,8 @@
     { id: 'self', name: 'Discover Yourself', icon: '🧭', blurb: 'Tell us what you enjoy and how you like to learn.', kinds: ['interest', 'readiness'] },
   ];
 
-  // Quick Discovery: 9 cognitive + 6 interest + 3 readiness = 18 items.
-  const QUICK = { logical: 2, computational: 2, numerical: 2, spatial: 1, creative: 1, analytical: 1, readiness: 3 };
+  // Quick Discovery: 18 cognitive (3 per skill, so no skill score rests on one answer) + 6 interest + 3 readiness = 27 items.
+  const QUICK = { logical: 3, computational: 3, numerical: 3, spatial: 3, creative: 3, analytical: 3, readiness: 3 };
   // These five interest items between them cover all eight disciplines' interest mapping.
   const QUICK_INTEREST_CORE = ['I02', 'I04', 'I05', 'I06', 'I07'];
 
@@ -176,6 +176,14 @@
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
+  }
+
+  // Takes n items, one difficulty level at a time (2, 1, 3, 2, ...), so a short set is not all easy or all hard.
+  function spread(pool, n) {
+    const byLevel = [2, 1, 3].map((lv) => pool.filter((x) => x.level === lv)).filter((g) => g.length);
+    const out = [];
+    for (let i = 0; out.length < n && byLevel.some((g) => g.length); i++) { const g = byLevel[i % byLevel.length]; if (g.length) out.push(g.shift()); }
+    return out;
   }
 
   // Returns { stageId: [item, ...] }; cognitive items get shuffledOptions [{text, i}] where i is the original index.
@@ -187,7 +195,7 @@
       if (st.dims) {
         for (const d of st.dims) {
           const pool = shuffle(QUESTIONS.filter((x) => x.dim === d), rnd);
-          items.push(...(quick ? pool.slice(0, QUICK[d]) : pool));
+          items.push(...(quick ? spread(pool, QUICK[d]) : pool));
         }
         items = shuffle(items, rnd).map((x) => ({ ...x, shuffledOptions: shuffle(x.options.map((text, i) => ({ text, i })), rnd),
           ...(x.blocks ? { blockOrder: shuffle([1, 2, 0], rnd) } : {}) })); // never start in the solved order
@@ -254,9 +262,10 @@
     }
 
     // Step 1: aptitude per dimension, difficulty-weighted percent correct.
-    const apt = {};
+    const apt = {}, aptCount = {};
     for (const d of DIMS) {
       const items = QUESTIONS.filter((x) => x.dim === d.id && x.id in clean);
+      aptCount[d.id] = items.length;
       const total = items.reduce((t, x) => t + x.level, 0);
       apt[d.id] = total ? (items.reduce((t, x) => t + creditOf(x, clean[x.id]) * x.level, 0) / total) * 100 : null;
     }
@@ -294,6 +303,7 @@
       version: VERSION,
       answered: Object.keys(clean).length,
       aptitude: Object.fromEntries(DIMS.map((d) => [d.id, r1(apt[d.id])])),
+      aptCount, // questions answered per skill: how much each aptitude score rests on
       interest: Object.fromEntries(Object.entries(int).map(([k, v]) => [k, r1(v)])),
       readiness: r1(readiness),
       aptitudeTotal: r1(A),
