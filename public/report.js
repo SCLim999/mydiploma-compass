@@ -93,6 +93,30 @@
       <p class="note">${esc(t('reqNote'))}</p>`;
   }
 
+  // ---- Board-game look: the study path as a winding board, SPM -> diploma -> degree or work -> career.
+  // Squares run left to right on row 1 and right to left on row 2 (a snake); each one says which way the arrow points.
+  function path(r, meta) {
+    const t = I18N.t, top = r.top3[0], d = I18N.disc(top), dc = ` data-d="${top.id}"`;
+    const sq = (head, sub, attrs = '', inner = '') => ({ head, sub, attrs, inner });
+    const squares = [
+      sq(t('sqStart'), t('sqStartSub'), ' class="start"', `<span class="piece">${THEME.hero(meta.avatar, 30)}</span>`),
+      sq(t('sqDiploma'), d.name, dc, THEME.icon(top.id, 26)),
+      sq(t('sqRest'), t('sqRestSub'), ' class="rest"', '<span class="emo" aria-hidden="true">🧃</span>'),
+      sq(t('sqFork'), t('sqForkSub'), ' class="fork"', '<span class="emo" aria-hidden="true">🔀</span>'),
+      sq(t('sqDegree'), t('sqDegreeSub', { x: d.short }), dc, '<span class="emo" aria-hidden="true">🎓</span>'),
+      sq(t('sqTry'), t('sqTrySub'), ' class="bonus"', '<span class="emo" aria-hidden="true">⭐</span>'),
+      sq(t('sqWork'), d.about, dc, '<span class="emo" aria-hidden="true">💼</span>'),
+      sq(t('sqFinish'), t('sqFinishSub'), ' class="finish"', '<span class="emo" aria-hidden="true">🏁</span>'),
+    ];
+    const dir = (i) => (i < 3 ? 'r' : i === 3 ? 'd' : i < 7 ? 'l' : '');
+    return `<section class="section path">
+      <h3>${esc(t('pathTitle'))}</h3><p class="note">${esc(t('pathSub'))}</p>
+      <ol class="squares">${squares.map((s, i) => `<li${s.attrs} data-dir="${dir(i)}" style="--r:${i < 4 ? 1 : 2};--c:${i < 4 ? i + 1 : 8 - i}">
+        <span class="band"></span>${s.inner}<b>${esc(s.head)}</b><span class="sub">${esc(s.sub)}</span></li>`).join('')}</ol>
+      <p class="others">${esc(t('otherSquares'))} ${r.top3.slice(1).map((m) => `<span class="lot" data-d="${m.id}">${esc(I18N.disc(m).short)}</span>`).join(' ')}</p>
+    </section>`;
+  }
+
   // meta: { visitorId, date, schoolLevel (English value), mode, saved, counselling }
   window.renderReport = function (el, r, meta) {
     const t = I18N.t, dims = DIM();
@@ -124,6 +148,7 @@
         </div>
       </header>
 
+      ${THEME.is('board') ? path(r, meta) : ''}
       <section class="section">${H('secA')}
         <div class="meta">
           <div><b>${esc(t('visitorId'))}</b>${esc(meta.visitorId || t('notSaved'))}</div>
@@ -148,7 +173,7 @@
       <section class="section"${board ? ' hidden' : ''}>${H('secE')}
         ${t('hpMp') ? `<p class="note legend">${esc(t('hpMp'))}</p>` : ''}
         <div class="grid top3">${r.top3.map((m, i) => { const d = I18N.disc(m); return `
-          <div class="disc${i ? '' : ' first'}">
+          <div class="disc${i ? '' : ' first'}" data-d="${m.id}">
             ${i === 0 ? `<span class="best">${esc(t('bestMatch'))}</span>` : ''}
             <div class="rank">#${i + 1} ${THEME.icon(m.id, 40)}</div>
             <h4>${esc(d.name)}</h4>
