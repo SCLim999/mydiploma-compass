@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS answers (
 CREATE TABLE IF NOT EXISTS scores (
   attempt_id INTEGER NOT NULL REFERENCES attempts(id), kind TEXT NOT NULL, key TEXT NOT NULL, score REAL,
   PRIMARY KEY (attempt_id, kind, key));
+CREATE TABLE IF NOT EXISTS outcomes ( -- filled in by staff later: which diploma a visitor actually enrolled in
+  visitor_id TEXT PRIMARY KEY, discipline_id TEXT NOT NULL, recorded_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS matches (
   attempt_id INTEGER NOT NULL REFERENCES attempts(id), discipline_id TEXT NOT NULL, score REAL, rank INTEGER,
   PRIMARY KEY (attempt_id, discipline_id));
@@ -82,14 +84,15 @@ function loadReport(visitorId) {
 // (facility among the top half of students by overall score minus the bottom half).
 function itemAnalysis(lang) {
   const L = LANGS.has(lang) ? lang : null; // null = all languages
-  const rows = db.prepare(`SELECT ans.question_id q, ans.correct c, ans.time_ms t, a.overall o FROM answers ans JOIN attempts a ON a.id = ans.attempt_id
+  const rows = db.prepare(`SELECT ans.question_id q, ans.correct c, ans.time_ms t, a.overall o, a.lang l FROM answers ans JOIN attempts a ON a.id = ans.attempt_id
     WHERE a.status = 'completed' AND a.engine_version = ? AND (? IS NULL OR a.lang = ?) AND ans.correct IS NOT NULL`).all(E.VERSION, L, L);
   const overall = db.prepare("SELECT overall FROM attempts WHERE status = 'completed' AND engine_version = ? AND (? IS NULL OR lang = ?) ORDER BY overall").all(E.VERSION, L, L).map((r) => r.overall);
   const median = overall.length ? overall[Math.floor(overall.length / 2)] : 0;
   const by = {};
   for (const r of rows) {
-    const x = (by[r.q] ??= { n: 0, sum: 0, hi: [0, 0], lo: [0, 0], t: [] });
+    const x = (by[r.q] ??= { n: 0, sum: 0, hi: [0, 0], lo: [0, 0], t: [], lang: {} });
     x.n++; x.sum += r.c;
+    const g2 = (x.lang[r.l] ??= [0, 0]); g2[0] += r.c; g2[1]++;
     if (r.t != null) x.t.push(r.t);
     const g = r.o >= median ? x.hi : x.lo; g[0] += r.c; g[1]++;
   }
@@ -97,10 +100,40 @@ function itemAnalysis(lang) {
     const x = by[q.id];
     if (!x) return { id: q.id, n: 0 };
     const t = x.t.sort((p, q2) => p - q2);
+    // Translation check: facility per language with at least 10 answers; a big gap suggests the wording changed the question.
+    const langs = Object.entries(x.lang).filter(([, v]) => v[1] >= 10).map(([l, v]) => [l, Math.round((v[0] / v[1]) * 100)]).sort((p, q2) => p[1] - q2[1]);
+    const langGap = langs.length >= 2 ? { gap: langs[langs.length - 1][1] - langs[0][1], low: langs[0][0] } : null;
     const disc = x.hi[1] && x.lo[1] ? x.hi[0] / x.hi[1] - x.lo[0] / x.lo[1] : null;
     return { id: q.id, n: x.n, facility: Math.round((x.sum / x.n) * 100), discrimination: disc == null ? null : Math.round(disc * 100) / 100,
-      medianSec: t.length ? Math.round(t[Math.floor(t.length / 2)] / 100) / 10 : null, rushedPct: t.length ? Math.round((t.filter((v) => v < E.RUSH_MS).length / t.length) * 100) : null };
+      langGap, medianSec: t.length ? Math.round(t[Math.floor(t.length / 2)] / 100) / 10 : null, rushedPct: t.length ? Math.round((t.filter((v) => v < E.RUSH_MS).length / t.length) * 100) : null };
   });
+}
+
+// Weight check: for visitors whose enrolment is known, how often the enrolled diploma was the top match / in the top 3,
+// under the live weights and some alternatives. Uses each visitor's stored skill, interest and readiness scores.
+const MIXES = [['Live: aptitude 0.6 · interest 0.3 · readiness 0.1', E.MIX], ['Aptitude only', [1, 0, 0]], ['Interest only', [0, 1, 0]],
+  ['Aptitude 0.4 · interest 0.5 · readiness 0.1', [0.4, 0.5, 0.1]], ['Aptitude 0.8 · interest 0.15 · readiness 0.05', [0.8, 0.15, 0.05]]];
+function outcomeCheck() {
+  const rows = db.prepare(`SELECT o.discipline_id d, (SELECT a.id FROM attempts a WHERE a.student_id = s.id AND a.status = 'completed' ORDER BY a.id DESC LIMIT 1) aid
+    FROM outcomes o JOIN students s ON s.visitor_id = o.visitor_id`).all().filter((r) => r.aid);
+  const sc = db.prepare('SELECT kind, key, score FROM scores WHERE attempt_id = ?');
+  const people = rows.map((r) => {
+    const apt = {}, int = {}; let readiness = null;
+    for (const x of sc.all(r.aid)) { if (x.kind === 'aptitude') apt[x.key] = x.score; else if (x.kind === 'interest') int[x.key] = x.score; else if (x.kind === 'readiness') readiness = x.score; }
+    return { d: r.d, apt, int, readiness };
+  });
+  const mixes = MIXES.map(([label, mix]) => {
+    let top1 = 0, top3 = 0;
+    for (const p of people) {
+      const M = E.blend(p.apt, p.int, p.readiness, mix);
+      const rank = Object.keys(M).sort((a, b) => M[b] - M[a]).indexOf(p.d) + 1;
+      if (rank === 1) top1++; if (rank && rank <= 3) top3++;
+    }
+    return { label, top1: people.length ? Math.round((top1 / people.length) * 100) : null, top3: people.length ? Math.round((top3 / people.length) * 100) : null };
+  });
+  const enrolled = db.prepare('SELECT discipline_id, COUNT(*) n FROM outcomes GROUP BY discipline_id ORDER BY n DESC').all();
+  return { recorded: db.prepare('SELECT COUNT(*) n FROM outcomes').get().n, matched: people.length, mixes, enrolled,
+    chanceTop3: Math.round((3 / E.DISCIPLINES.length) * 100) };
 }
 
 const routes = {
@@ -180,6 +213,42 @@ const routes = {
         (SELECT discipline_id FROM matches m WHERE m.attempt_id = a.id AND rank = 1) top1
         FROM attempts a JOIN students s ON s.id = a.student_id ORDER BY a.id DESC LIMIT 200`),
     });
+  },
+
+  // Staff paste "visitor ID, diploma" lines from enrolment records; re-pasting a visitor replaces their entry.
+  'POST /api/admin/outcomes': async (req, res) => {
+    if (!isAdmin(req)) return json(res, 401, { error: 'admin key required' });
+    const b = await readBody(req);
+    const byName = new Map(E.DISCIPLINES.flatMap((d) => [[d.id.toLowerCase(), d.id], [d.short.toLowerCase(), d.id], [d.name.toLowerCase(), d.id]]));
+    const known = db.prepare('SELECT 1 FROM students WHERE visitor_id = ?');
+    const up = db.prepare('INSERT INTO outcomes (visitor_id, discipline_id) VALUES (?, ?) ON CONFLICT(visitor_id) DO UPDATE SET discipline_id = excluded.discipline_id, recorded_at = CURRENT_TIMESTAMP');
+    const bad = []; let saved = 0;
+    for (const line of String(b.text || '').split(/\r?\n/).slice(0, 5000)) {
+      if (!line.trim()) continue;
+      const [vid, ...rest] = line.split(/[,\t]/).map((x) => x.trim());
+      const did = byName.get(rest.join(',').toLowerCase());
+      if (!did || !known.get(vid.toUpperCase())) { bad.push(line.slice(0, 80)); continue; }
+      up.run(vid.toUpperCase(), did); saved++;
+    }
+    json(res, 200, { saved, bad: bad.slice(0, 20), badCount: bad.length });
+  },
+
+  'GET /api/admin/outcomes': (req, res) => {
+    if (!isAdmin(req)) return json(res, 401, { error: 'admin key required' });
+    json(res, 200, outcomeCheck());
+  },
+
+  'GET /api/admin/items.csv': (req, res) => {
+    if (!isAdmin(req)) return json(res, 401, { error: 'admin key required' });
+    const lang = new URL(req.url, 'http://x').searchParams.get('lang');
+    const cell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const lines = [['id', 'dimension', 'level', 'answers', 'facility_pct', 'separation', 'median_sec', 'rushed_pct', 'language_gap', 'lowest_language', 'question'].map(cell).join(',')];
+    for (const x of itemAnalysis(lang)) {
+      const q = E.BY_ID[x.id];
+      lines.push([x.id, q.dim, q.level, x.n, x.facility, x.discrimination, x.medianSec, x.rushedPct, x.langGap && x.langGap.gap, x.langGap && x.langGap.low, q.text].map(cell).join(','));
+    }
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="question-review.csv"' });
+    res.end('\ufeff' + lines.join('\r\n'));
   },
 
   'GET /api/admin/export.csv': (req, res) => {

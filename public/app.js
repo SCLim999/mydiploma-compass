@@ -117,7 +117,7 @@
         ${q.code ? `<pre class="code" lang="en">${esc(q.code)}</pre>` : ''}
         ${VIS.STEM[q.id] ? `<div class="stem-vis">${VIS.STEM[q.id]()}</div>` : ''}
         ${q.interactive === 'program' ? programHtml(q, tq)
-          : q.kind === 'cognitive'
+          : q.options
           ? `<div class="grid options${VIS.OPT[q.id] ? ' pics' : ''}">${q.shuffledOptions.map((o, k) => { const pic = VIS.OPT[q.id] && VIS.OPT[q.id][o.i];
               return `<button class="choice${pic ? ' pic' : ''}" data-v="${o.i}">${pic ? pic() : ''}<span><b>${'ABCD'[k]}.</b> ${esc(tq.options[o.i])}</span></button>`; }).join('')}</div>`
           : `<div class="grid scale">${scale.map((s, k) => `<button class="choice" data-v="${k + 1}">${THEME.rate(k + 1)}${esc(s)}</button>`).join('')}</div>`}

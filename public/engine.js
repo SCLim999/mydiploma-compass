@@ -2,7 +2,7 @@
 // Shared by the browser (window.MDC) and the server (require), so the server can re-score submitted answers.
 (function (root) {
   'use strict';
-  const VERSION = 'qb-1.4.0'; // bump when questions, weights or scoring rules change; stored on every attempt
+  const VERSION = 'qb-1.5.0'; // bump when questions, weights or scoring rules change; stored on every attempt
 
   const DIMS = [
     { id: 'logical', name: 'Logical reasoning', short: 'Logical', marks: 12 },
@@ -174,10 +174,29 @@
     s('L05', 'readiness', 'I am willing to practise regularly to improve my skills.'),
     s('L06', 'readiness', 'I can explain my ideas to other people.'),
   ];
+  // Forced-choice pairs: two concrete activities from different diploma areas; value = index of the one chosen.
+  // Students who rate every interest statement "Very interested" still have to choose here.
+  // P1–P4 show each area once (Quick); P5–P8 show each area a second time against a different partner (Full).
+  const PICK_TEXT = 'Which would you rather do?';
+  const pr = (id, [a, da], [b, db]) => ({ id, kind: 'pair', text: PICK_TEXT, options: [a, b], d: [da, db] });
+  const PAIRS = [
+    pr('P1', ['Build a phone app for the school canteen', 'D1'], ['Run a snack stall at a school event', 'D4']),
+    pr('P2', ['Wire a sensor that switches on a fan when it gets hot', 'D2'], ['Animate a short video advert', 'D5']),
+    pr('P3', ['Design a better school bag on a computer', 'D3'], ['Find patterns in a survey of 500 students', 'D6']),
+    pr('P4', ['Plan the layout of a new school hall', 'D7'], ['Test which drink has the most sugar in a lab', 'D8']),
+    pr('P5', ['Find out why the home Wi-Fi is slow and fix it', 'D1'], ['Make a chart showing which canteen food sells best', 'D6']),
+    pr('P6', ['Program a small robot to follow a line', 'D2'], ['Take apart a bicycle gear to see how it works', 'D3']),
+    pr('P7', ['Set prices and a budget for a small online shop', 'D4'], ['Grow plants under different lights and compare them', 'D8']),
+    pr('P8', ['Design a poster and logo for a school club', 'D5'], ['Test which bridge shape holds the most weight', 'D7']),
+  ];
+  const QUICK_PAIRS = 4;
+  // Share of an area's interest score that comes from the pairs; the rest comes from the 1–5 ratings.
+  const PAIR_WEIGHT = 0.3;
+
   const SCALE = ['Not interested', 'Slightly interested', 'Neutral', 'Interested', 'Very interested'];
   const SCALE_AGREE = ['Not like me', 'A little like me', 'Somewhat like me', 'Like me', 'Very like me'];
 
-  const ALL = [...QUESTIONS, ...INTEREST, ...READINESS];
+  const ALL = [...QUESTIONS, ...INTEREST, ...PAIRS, ...READINESS];
   const BY_ID = Object.fromEntries(ALL.map((x) => [x.id, x]));
 
   const STAGES = [
@@ -187,7 +206,7 @@
     { id: 'self', name: 'Discover Yourself', icon: '🧭', blurb: 'Tell us what you enjoy and how you like to learn.', kinds: ['interest', 'readiness'] },
   ];
 
-  // Quick Discovery: 18 cognitive (3 per skill, so no skill score rests on one answer) + 6 interest + 3 readiness = 27 items.
+  // Quick Discovery: 18 cognitive (one easy, medium and hard per skill) + 5 interest ratings + 4 pairs + 3 readiness = 30 items.
   const QUICK = { logical: 3, computational: 3, numerical: 3, spatial: 3, creative: 3, analytical: 3, readiness: 3 };
   // These five interest items between them cover all eight disciplines' interest mapping.
   const QUICK_INTEREST_CORE = ['I02', 'I04', 'I05', 'I06', 'I07'];
@@ -221,11 +240,10 @@
           ...(x.blocks ? { blockOrder: shuffle([1, 2, 0], rnd) } : {}) })); // never start in the solved order
         for (const x of items) if (x.blockOrder && x.blockOrder.join() === '0,1,2') x.blockOrder.reverse();
       } else {
-        const interest = quick
-          ? [...QUICK_INTEREST_CORE, shuffle(INTEREST.filter((x) => !QUICK_INTEREST_CORE.includes(x.id)), rnd)[0].id].map((id) => BY_ID[id])
-          : INTEREST;
+        const interest = quick ? QUICK_INTEREST_CORE.map((id) => BY_ID[id]) : INTEREST;
+        const pairs = (quick ? PAIRS.slice(0, QUICK_PAIRS) : PAIRS).map((x) => ({ ...x, shuffledOptions: shuffle(x.options.map((text, i) => ({ text, i })), rnd) }));
         const readiness = quick ? shuffle(READINESS, rnd).slice(0, QUICK.readiness) : READINESS;
-        items = [...shuffle(interest, rnd), ...shuffle(readiness, rnd)];
+        items = [...shuffle(interest, rnd), ...shuffle(pairs, rnd), ...shuffle(readiness, rnd)];
       }
       out[st.id] = items;
     }
@@ -273,6 +291,14 @@
   ];
 
   // answers: { Q1: originalOptionIndex, I01: rating 1..5, L01: rating 1..5 }. Unknown ids and bad values are ignored.
+  // Matching: M_d = A_d×0.6 + I_d×0.3 + R×0.1; missing parts are left out and the rest re-weighted.
+  // mix lets staff compare other weightings against enrolment outcomes without changing live scoring.
+  const MIX = [0.6, 0.3, 0.1];
+  function blend(apt, int, readiness, mix = MIX) {
+    return Object.fromEntries(DISCIPLINES.map((d) => [d.id,
+      wavg([[wavg(DIMS.map((x) => [apt[x.id], d.w[x.id]])), mix[0]], [int[d.id], mix[1]], [readiness, mix[2]]]) || 0]));
+  }
+
   // A puzzle answered faster than this was probably not read properly (shown on the passport and to staff).
   const RUSH_MS = 3000;
 
@@ -282,7 +308,7 @@
     for (const [id, v] of Object.entries(answers || {})) {
       const item = BY_ID[id];
       if (!item || !Number.isInteger(v)) continue;
-      if (item.kind === 'cognitive' ? v >= 0 && v < item.options.length : v >= 1 && v <= 5) clean[id] = v;
+      if (item.options ? v >= 0 && v < item.options.length : v >= 1 && v <= 5) clean[id] = v;
     }
 
     // Step 1: aptitude per dimension, difficulty-weighted percent correct.
@@ -293,9 +319,10 @@
       const total = items.reduce((t, x) => t + x.level, 0);
       apt[d.id] = total ? (items.reduce((t, x) => t + creditOf(x, clean[x.id]) * x.level, 0) / total) * 100 : null;
     }
-    // Step 2: interest per discipline = sum of ratings / (5 × items) × 100.
+    // Step 2: interest per discipline = sum of ratings / (5 × items) × 100, blended with the share of its pairs it won.
     const rate = (ids) => { const v = ids.filter((id) => id in clean).map((id) => clean[id]); return v.length ? (v.reduce((a, b) => a + b, 0) / (5 * v.length)) * 100 : null; };
-    const int = Object.fromEntries(DISCIPLINES.map((d) => [d.id, rate(d.interest)]));
+    const won = (did) => { const shown = PAIRS.filter((p) => p.id in clean && p.d.includes(did)); return shown.length ? (shown.filter((p) => p.d[clean[p.id]] === did).length / shown.length) * 100 : null; };
+    const int = Object.fromEntries(DISCIPLINES.map((d) => [d.id, wavg([[rate(d.interest), 1 - PAIR_WEIGHT], [won(d.id), PAIR_WEIGHT]])]));
     // Step 3: readiness.
     const readiness = rate(READINESS.map((x) => x.id));
     // Step 4: overall profile = A×0.5 + I×0.3 + R×0.2 (A weighted by the spec's marks per dimension).
@@ -303,15 +330,14 @@
     const I = rate(INTEREST.map((x) => x.id));
     const overall = wavg([[A, 0.5], [I, 0.3], [readiness, 0.2]]);
 
-    // Matching: M_d = A_d×0.6 + I_d×0.3 + R×0.1; missing parts are left out and the rest re-weighted.
+    const M = blend(apt, int, readiness);
     const matches = DISCIPLINES.map((d) => {
       const Ad = wavg(DIMS.map((x) => [apt[x.id], d.w[x.id]]));
       const Id = int[d.id];
-      const M = wavg([[Ad, 0.6], [Id, 0.3], [readiness, 0.1]]) || 0;
       const strengths = DIMS.filter((x) => apt[x.id] != null).sort((a, b) => d.w[b.id] * apt[b.id] - d.w[a.id] * apt[a.id]).slice(0, 2).map((x) => x.id);
       const quadrant = `${Ad >= 65 ? 'strong' : 'developing'}-${Id != null && Id >= 65 ? 'strong' : 'developing'}`;
-      return { id: d.id, name: d.name, short: d.short, icon: d.icon, about: d.about, score: r1(M), aptitude: r1(Ad), interest: r1(Id),
-        band: band(M), quadrant, quadrantText: QUADRANT[quadrant], strengths };
+      return { id: d.id, name: d.name, short: d.short, icon: d.icon, about: d.about, score: r1(M[d.id]), aptitude: r1(Ad), interest: r1(Id),
+        band: band(M[d.id]), quadrant, quadrantText: QUADRANT[quadrant], strengths };
     }).sort((a, b) => b.score - a.score);
 
     const ctx = { apt, int };
@@ -371,6 +397,6 @@
   // shortcut: empty until admissions supplies real durations and fees; fill in years (number) and fee (RM per programme).
   const PROGRAMME = { D1: {}, D2: {}, D3: {}, D4: {}, D5: {}, D6: {}, D7: {}, D8: {} };
 
-  const api = { VERSION, GRADES, CORE, ENTRY, eligible, PROGRAMME, RUSH_MS, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
+  const api = { VERSION, GRADES, CORE, ENTRY, eligible, PROGRAMME, RUSH_MS, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, PAIRS, PAIR_WEIGHT, MIX, blend, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MDC = api;
 })(typeof window !== 'undefined' ? window : globalThis);

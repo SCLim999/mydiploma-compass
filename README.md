@@ -28,7 +28,7 @@ If `ADMIN_KEY` is not set, the server makes a random key at startup and prints i
 
 | File | What it holds |
 |------|---------------|
-| `public/engine.js` | All items, the Quick (27-item: one easy, one medium and one hard question per skill) and Full (61-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
+| `public/engine.js` | All items, the Quick (30-item: one easy, one medium and one hard question per skill, plus 4 interest pairs) and Full (69-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
 | `public/app.js` | The game flow: welcome screen, challenge map, questions, badges and kiosk idle reset (3 minutes). |
 | `public/theme.js` | The eight looks: which stylesheet loads, icons, and wording that differs by look. |
 | `public/theme-*.css` | One stylesheet per look: `tropical` (warm tropical flat illustration), `boarding` (vintage boarding pass), `board` (board game), `blueprint` (engineering blueprint), `y2k` (Y2K retro web and stickers), `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |
@@ -103,10 +103,22 @@ Every answer stores how long it took (from showing the question to answering it)
 
 The 10 creative and analytical questions are scenarios where every option is plausible. Each option earns a credit of 1, 0.5, 0.25 or 0. Academic staff should review those credits.
 
+## Interest pairs (qb-1.5.0)
+
+Some visitors rate every interest statement "Very interested", which makes every diploma look equally interesting. The Discover Yourself stage now also asks "Which would you rather do?" pairs (P1–P8). Each offers two concrete activities from two diploma areas. Quick mode asks P1–P4, which show every area once. Full mode asks all eight, which show every area twice against different partners.
+
+An area's interest score is now 70% its ratings and 30% the share of its pairs it won. When no pairs were answered (older attempts), interest is ratings only, as before. The overall profile's interest part still uses ratings only. Language teachers should check the BM and Chinese wording of P1–P8.
+
+## After Open Day
+
+**Question review.** The dashboard's *After Open Day: question review* lists every question with 30 or more answers that needs attention, with what to do: check the answer key, change the level, rewrite the wrong options, shorten rushed questions, or ask a language teacher when one language scores 20 points lower. *Download question review (CSV)* gives the same numbers for a staff meeting. After changing questions, bump `VERSION` so the next event's numbers start fresh.
+
+**Do the matches predict enrolment?** When admissions knows which diploma a visitor enrolled in, paste lines of `visitor ID, diploma` (D1–D8 or the diploma's name) into that card. Students show their visitor ID on the Future Passport, so enrolment staff can note it with the student's agreement. The card shows how often the enrolled diploma was the top match or in the top 3 under the live weights, under some alternative weightings, and by random guessing. Wait for at least 30 matched students before acting. If an alternative clearly wins, discuss it with academic staff, then change `MIX` (or the per-diploma weights) in `engine.js` and bump `VERSION`.
+
 ## Scoring (as specified)
 
 - Aptitude per dimension: percent correct, weighted by difficulty level (1 to 3).
-- Interest and readiness: sum of ratings ÷ (5 × items) × 100.
+- Interest and readiness: sum of ratings ÷ (5 × items) × 100. Interest per diploma area then blends in the interest pairs (see above).
 - Overall: A×0.5 + I×0.3 + R×0.2.
 - Match per discipline: A_d×0.6 + I_d×0.3 + R×0.1. A_d uses the spec's weight matrix.
 - When a part has no answers, it is left out and the remaining weights are rescaled. In Quick mode this happens to unanswered interest items.

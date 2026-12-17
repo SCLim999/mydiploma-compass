@@ -39,6 +39,55 @@
       `<div class="bar"><span>${esc(label)}</span><div class="track"><div class="fill" style="width:${max ? (v / max) * 100 : 0}%"></div></div><b>${v ?? '-'}${suffix}</b></div>`;
     const card = (title, inner, note = '') => `<section class="card section"><h3>${title}</h3>${inner}${note ? `<p class="note">${note}</p>` : ''}</section>`;
 
+    async function download(p, name) {
+      const blob = await (await get(p)).blob();
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+      a.click(); URL.revokeObjectURL(a.href);
+    }
+
+    // What each question's numbers mean and what to change in engine.js. Judged only after 30 answers.
+    const READY = 30;
+    function review(x, q, sug) {
+      if (x.n < READY) return { kind: 'wait', label: `Need more data (${x.n}/${READY})` };
+      if (x.facility < 30) return { kind: 'hard', label: '⚠ Too hard', todo: 'Check the answer key and wording first. If both are right, set level 3 or simplify it.' };
+      if (x.facility >= 90) return { kind: 'easy', label: '⚠ Too easy', todo: 'Set level 1, or make the wrong options more tempting.' };
+      if (x.discrimination != null && x.discrimination < 0.1) return { kind: 'sep', label: '⚠ Weak separation', todo: 'Strong and weak students score alike: rewrite the wrong options or retire the question.' };
+      if (x.langGap && x.langGap.gap >= 20) return { kind: 'lang', label: `⚠ Check ${x.langGap.low} translation`, todo: `Facility is ${x.langGap.gap} points lower in ${x.langGap.low}. Ask a language teacher to compare it with the English.` };
+      if (x.rushedPct >= 40) return { kind: 'rush', label: '⚠ Often rushed', todo: 'Many answer in under 3 seconds: shorten the wording or add a picture.' };
+      if (sug && sug !== q.level) return { kind: 'level', label: '↕ Change level', todo: `Set level ${sug} in engine.js.` };
+      return { kind: 'ok', label: '✓ OK' };
+    }
+    function reviewSummary(items) {
+      const rows = items.map((x) => ({ x, q: MDC.BY_ID[x.id], f: review(x, MDC.BY_ID[x.id], x.n ? (x.facility >= 80 ? 1 : x.facility >= 50 ? 2 : 3) : null) }));
+      const ready = rows.filter((r) => r.f.kind !== 'wait');
+      const act = ready.filter((r) => r.f.kind !== 'ok');
+      return `<p class="note" style="margin-top:0">${ready.length} of ${rows.length} questions have ${READY}+ answers. ${ready.length ? `${act.length} need attention.` : 'Come back once more visitors have played.'}</p>
+        ${act.length ? `<ol>${act.map((r) => `<li><b>${esc(r.x.id)}</b> ${esc(r.f.label)}: ${esc(r.f.todo)}</li>`).join('')}</ol>` : ''}
+        <p class="note">After editing questions, bump VERSION in engine.js so the next event's numbers start fresh, then run node test.js.</p>
+        <div class="btn-row" style="justify-content:flex-start"><button class="btn secondary" id="itemcsv">Download question review (CSV)</button></div>`;
+    }
+
+    async function loadOutcomes() {
+      const el = document.getElementById('outcomes');
+      const o = await (await get('/api/admin/outcomes')).json();
+      const enough = o.matched >= 30;
+      el.innerHTML = `<h3>Do the matches predict enrolment?</h3>
+        <p class="note" style="margin-top:0">Paste one visitor per line: <b>visitor ID, diploma</b> (D1–D8 or its name, for example <i>MDC-ABC123, Data Analytics</i>). Re-pasting a visitor replaces their entry.</p>
+        <textarea id="outtext" rows="4" style="width:100%" placeholder="MDC-ABC123, D6"></textarea>
+        <div class="btn-row" style="justify-content:flex-start"><button class="btn secondary" id="outsave">Save enrolments</button></div>
+        <p class="note" id="outmsg"></p>
+        <p class="note">${o.recorded} enrolments recorded, ${o.matched} with a completed test. ${enough ? '' : `Wait for at least 30 before changing any weights; with fewer, differences are mostly chance.`}</p>
+        ${o.matched ? `<div style="overflow-x:auto"><table><thead><tr><th>Weighting</th><th>Enrolled diploma was the top match</th><th>…was in the top 3</th></tr></thead><tbody>
+          ${o.mixes.map((m) => `<tr><td>${esc(m.label)}</td><td>${m.top1}%</td><td>${m.top3}%</td></tr>`).join('')}
+          <tr><td>Random guess</td><td>${Math.round(100 / MDC.DISCIPLINES.length)}%</td><td>${o.chanceTop3}%</td></tr></tbody></table></div>
+          <p class="note">If another weighting clearly beats the live one with 30+ students, discuss it with academic staff before changing MIX in engine.js. Enrolment depends on more than fit (fees, location, family), so the live one does not need to win every time.</p>` : ''}`;
+      document.getElementById('outsave').onclick = async () => {
+        const r = await (await fetch('/api/admin/outcomes', { method: 'POST', headers: { 'x-admin-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: document.getElementById('outtext').value }) })).json();
+        await loadOutcomes();
+        document.getElementById('outmsg').textContent = `Saved ${r.saved}.` + (r.badCount ? ` Skipped ${r.badCount} (unknown visitor ID or diploma): ${r.bad.join(' | ')}` : '');
+      };
+    }
+
     async function load() {
       const r = await get('/api/admin/stats?lang=' + itemLang);
       if (r.status === 401) { sessionStorage.removeItem('mdcKey'); document.getElementById('err').textContent = 'Wrong admin key.'; return; }
@@ -64,30 +113,31 @@
           ${card('Average aptitude by dimension', `<div class="bars">${s.aptitude.map((x) => bar(dim[x.key].short, x.avg, 100, '%')).join('') || '<p class="note">No data yet</p>'}</div>`)}
           ${card('Average interest by area', `<div class="bars">${s.interest.map((x) => bar(disc[x.key].short, x.avg, 100, '%')).join('') || '<p class="note">No data yet</p>'}</div>`)}
         </div>
+        ${card('After Open Day: question review', reviewSummary(s.items))}
         ${card(`Question analysis · ${esc(MDC.VERSION)}`, `<label for="il" style="margin-top:0">Language</label><select id="il" style="max-width:220px;margin-bottom:10px">${[['', 'All languages'], ['en', 'English'], ['ms', 'Bahasa Melayu'], ['zh', 'Chinese']].map(([v, l]) => `<option value="${v}" ${v === itemLang ? 'selected' : ''}>${l}</option>`).join('')}</select><div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Question</th><th>Dimension</th><th>Answers</th>
-            <th>Facility</th><th>Separation</th><th>Median time</th><th>Rushed</th><th>Level now → suggested</th><th>Check</th></tr></thead><tbody>
+            <th>Facility</th><th>Separation</th><th>Median time</th><th>Rushed</th><th>Level now → suggested</th><th>Check and what to do</th></tr></thead><tbody>
           ${s.items.map((x) => {
             const q = MDC.BY_ID[x.id];
             const sug = x.n ? (x.facility >= 80 ? 1 : x.facility >= 50 ? 2 : 3) : null;
-            const flag = x.n < 10 ? 'Need more data' : x.facility >= 90 ? '⚠ Too easy' : x.facility < 30 ? '⚠ Too hard'
-              : x.n >= 20 && x.discrimination != null && x.discrimination < 0.1 ? '⚠ Weak separation' : '✓ OK';
+            const flag = review(x, q, sug);
             return `<tr><td>${esc(x.id)}</td><td>${esc(q.text)}</td><td>${esc(dim[q.dim].short)}</td><td>${x.n}</td>
               <td>${x.n ? x.facility + '%' : '-'}</td><td>${x.discrimination ?? '-'}</td>
               <td>${x.medianSec != null ? x.medianSec + 's' : '-'}</td><td>${x.rushedPct != null ? x.rushedPct + '%' : '-'}</td>
-              <td>${q.level}${sug && sug !== q.level ? ` → <b>${sug}</b>` : ''}</td><td>${flag}</td></tr>`;
+              <td>${q.level}${sug && sug !== q.level ? ` → <b>${sug}</b>` : ''}</td><td>${flag.label}${flag.todo ? `<br><small>${esc(flag.todo)}</small>` : ''}</td></tr>`;
           }).join('')}</tbody></table></div>`,
-          'Facility = average credit students earned on the question (higher means easier). Separation = facility among the top half of students minus the bottom half; aim for 0.2 or more. Suggested level: 1 when facility is 80% or more, 2 at 50–79%, 3 below 50%. Median time = typical seconds to answer; Rushed = share of answers given in under 3 seconds (often a guess). Only the current question-bank version is counted; judge after about 30 answers.')}
+          'Facility = average credit students earned on the question (higher means easier). Separation = facility among the top half of students minus the bottom half; aim for 0.2 or more. Suggested level: 1 when facility is 80% or more, 2 at 50–79%, 3 below 50%. Median time = typical seconds to answer; Rushed = share of answers given in under 3 seconds (often a guess). A language gap of 20 points or more between languages (each with 10+ answers) usually means the translation changed the question. Only the current question-bank version is counted; judge after 30 answers.')}
+        <section class="card section" id="outcomes"></section>
         ${card('Recent visitors', `<p class="note" style="margin-top:0">Rushed = puzzle answers given in under 3 seconds; ⚠ at 3 or more means that visitor's scores may understate their ability.</p><div style="overflow-x:auto"><table><thead><tr><th>Visitor ID</th><th>Level</th><th>Mode</th><th>Status</th><th>Started (UTC)</th><th>Overall</th><th>Rushed</th><th>Top match</th><th>Counselling</th></tr></thead><tbody>
           ${s.recent.map((x) => `<tr><td>${x.status === 'completed' ? `<a href="report.html?id=${encodeURIComponent(x.visitor_id)}" target="_blank">${esc(x.visitor_id)}</a>` : esc(x.visitor_id)}</td>
             <td>${esc(x.school_level || '-')}</td><td>${esc(x.mode)}</td><td>${esc(x.status)}</td><td>${esc(x.started_at)}</td>
             <td>${x.overall ?? '-'}</td><td>${x.status === 'completed' ? (x.rushed >= 3 ? `⚠ ${x.rushed}` : x.rushed) : '-'}</td><td>${x.top1 ? esc(disc[x.top1].short) : '-'}</td><td>${x.counselling ? '✓' : ''}</td></tr>`).join('')}
           </tbody></table></div>`)}`;
+      document.getElementById('itemcsv').onclick = () => download('/api/admin/items.csv?lang=' + itemLang, 'question-review.csv');
+      loadOutcomes();
       document.getElementById('refresh').onclick = load;
       document.getElementById('il').onchange = (e) => { itemLang = e.target.value; load(); };
       document.getElementById('csv').onclick = async () => {
-        const blob = await (await get('/api/admin/export.csv')).blob();
-        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'mydiploma-compass.csv' });
-        a.click(); URL.revokeObjectURL(a.href);
+        download('/api/admin/export.csv', 'mydiploma-compass.csv');
       };
     }
     document.getElementById('enter').onclick = () => { key = document.getElementById('key').value; load(); };

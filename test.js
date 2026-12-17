@@ -4,7 +4,12 @@ const E = require('./public/engine.js');
 
 const ACTIVE = E.QUESTIONS.filter((q) => !q.retired);
 assert.deepStrictEqual(E.QUESTIONS.filter((q) => q.retired).map((q) => q.id), ['Q5', 'Q20'], 'only the coding-knowledge items are retired');
-assert.strictEqual(ACTIVE.length + E.INTEREST.length + E.READINESS.length, 61, '61 assessment items asked');
+assert.strictEqual(ACTIVE.length + E.INTEREST.length + E.PAIRS.length + E.READINESS.length, 69, '69 assessment items asked');
+// Pairs: two areas each; Quick's first four show every area once, all eight show every area twice, never against itself.
+for (const p of E.PAIRS) assert.ok(p.d.length === 2 && p.d[0] !== p.d[1], p.id);
+const seen = (ps) => E.DISCIPLINES.map((d) => ps.filter((p) => p.d.includes(d.id)).length);
+assert.ok(seen(E.PAIRS.slice(0, 4)).every((n) => n === 1), 'quick pairs cover each area once');
+assert.ok(seen(E.PAIRS).every((n) => n === 2), 'all pairs cover each area twice');
 const count = (d) => ACTIVE.filter((q) => q.dim === d).length;
 assert.deepStrictEqual(E.DIMS.map((d) => count(d.id)), [9, 9, 8, 7, 5, 5]);
 // Every skill has an easy, a medium and a hard question.
@@ -19,8 +24,9 @@ for (const q of E.QUESTIONS) {
 for (let i = 0; i < 50; i++) {
   const p = E.pick('quick');
   const items = Object.values(p).flat();
-  assert.strictEqual(items.length, 27);
-  assert.strictEqual(new Set(items.map((x) => x.id)).size, 27, 'no repeats');
+  assert.strictEqual(items.length, 30);
+  assert.strictEqual(new Set(items.map((x) => x.id)).size, 30, 'no repeats');
+  assert.strictEqual(items.filter((x) => x.kind === 'pair').length, 4, 'quick asks 4 pairs');
   for (const d of E.DIMS) {
     const mine = items.filter((x) => x.dim === d.id);
     assert.strictEqual(mine.length, 3, d.id + ' has 3 questions');
@@ -30,17 +36,28 @@ for (let i = 0; i < 50; i++) {
   const ids = new Set(items.map((x) => x.id));
   for (const d of E.DISCIPLINES) assert.ok(d.interest.some((id) => ids.has(id)), d.id + ' interest covered');
 }
-assert.strictEqual(Object.values(E.pick('full')).flat().length, 61);
+assert.strictEqual(Object.values(E.pick('full')).flat().length, 69);
 
 // Perfect answers and max ratings give 100 everywhere.
 const perfect = {};
 for (const q of ACTIVE) perfect[q.id] = q.answer;
 for (const q of [...E.INTEREST, ...E.READINESS]) perfect[q.id] = 5;
+for (const p of E.PAIRS) perfect[p.id] = 0;
 const top = E.score(perfect);
 assert.ok(Object.values(top.aptitude).every((v) => v === 100));
 assert.deepStrictEqual(top.aptCount, Object.fromEntries(E.DIMS.map((d) => [d.id, ACTIVE.filter((q) => q.dim === d.id).length])), 'aptCount counts answered questions per skill');
 assert.strictEqual(top.overall, 100);
-assert.ok(top.matches.every((m) => m.score === 100 && m.band === 'Strong area to explore'));
+assert.ok(top.aptitude && Object.values(top.aptitude).every((v) => v === 100));
+// Rating everything 5 no longer ties every area: the pairs separate them (D1 wins both its pairs, D8 loses both).
+assert.strictEqual(top.interest.D1, 100);
+assert.strictEqual(top.interest.D8, 70); // 100 × 0.7 + 0 × 0.3
+// Without pair answers interest is ratings only, as in the spec.
+const noPairs = { ...perfect }; for (const p of E.PAIRS) delete noPairs[p.id];
+assert.ok(Object.values(E.score(noPairs).interest).every((v) => v === 100));
+assert.ok(E.score(noPairs).matches.every((m) => m.score === 100 && m.band === 'Strong area to explore'));
+// blend() with the live mix gives the same match scores as score().
+{ const m = E.blend(top.aptitude, top.interest, top.readiness); for (const x of top.matches) assert.strictEqual(Math.round(m[x.id] * 10) / 10, x.score); }
+assert.strictEqual(E.score({ P1: 2, P2: -1 }).answered, 0, 'pair values outside 0..1 are ignored');
 
 // Hand-checked case: only Computing interest rated high, everything else wrong/low.
 const a = { Q21: 0, Q22: 1, Q16: 0, I01: 5, I02: 5, I03: 1, L01: 3 };
