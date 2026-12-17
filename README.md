@@ -1,6 +1,6 @@
 # MyDiploma Compass
 
-Gamified diploma discovery for Open Day: four challenges, then a personal Future Passport, in a choice of four looks.
+Gamified diploma discovery for Open Day: four challenges, then a personal Future Passport, in a choice of five looks.
 
 ## Run
 
@@ -30,8 +30,8 @@ If `ADMIN_KEY` is not set, the server makes a random key at startup and prints i
 |------|---------------|
 | `public/engine.js` | All 54 items, the Quick (27-item: 3 per skill, mixed difficulty) and Full (54-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
 | `public/app.js` | The game flow: welcome screen, challenge map, questions, badges and kiosk idle reset (3 minutes). |
-| `public/theme.js` | The four looks: which stylesheet loads, icons, and wording that differs by look. |
-| `public/theme-*.css` | One stylesheet per look: `tropical` (warm tropical flat illustration), `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |
+| `public/theme.js` | The five looks: which stylesheet loads, icons, and wording that differs by look. |
+| `public/theme-*.css` | One stylesheet per look: `tropical` (warm tropical flat illustration), `boarding` (vintage boarding pass), `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |
 | `public/pixel.js`, `public/doodles.js` | Pixel-art sprites for the RPG look and pen doodles for the journal look. |
 | `public/report.js` | The Future Passport, sections A to F, with an SVG radar chart. |
 | `public/admin.html` | Open Day metrics and CSV export. |
@@ -49,9 +49,13 @@ The game and the Future Passport are available in English, Bahasa Melayu and Sim
 
 ## Looks
 
-Every page, including the admin dashboard, has four style buttons at the top: Tropical (the default), 8-bit RPG, Journal and Sky islands. The choice switches instantly, even mid-game, and is remembered on that device. Add `?theme=rpg`, `?theme=journal` or `?theme=islands` to a link to open it in that look.
+Every page, including the admin dashboard, has five style buttons at the top: Tropical (the default), Boarding pass, 8-bit RPG, Journal and Sky islands. The choice switches instantly, even mid-game, and is remembered on that device. Add `?theme=boarding`, `?theme=rpg`, `?theme=journal` or `?theme=islands` to a link to open it in that look.
 
 On a shared kiosk, the next visitor sees the look the last visitor picked; the 3-minute idle reset does not change it. In the Tropical look the compass needle swings and settles each time the page changes; it stays still for visitors whose device asks for reduced motion.
+
+In the Boarding pass look, the passport adds a check-in counter: a visitor may enter expected SPM grades for Bahasa Melayu, English, Mathematics and Science plus a count of other credits. Each recommended diploma then shows as a boarding pass from SPM to the college, stamped ELIGIBLE when the grades meet its entry rules, and a departures board lists all eight with an eligible-only filter. Grades stay in the browser: they are never sent to the server or saved, and the next visitor starts empty.
+
+**Before Open Day, replace the entry rules.** `ENTRY` in `public/engine.js` holds placeholder requirements (3 credits and a pass in BM for all; a Maths credit for technical diplomas; a Science pass for engineering and science; an English pass for business and design). They are not the college's real requirements; the passport says so in a note, but admissions must confirm or replace them.
 
 ## Visual questions
 

@@ -33,6 +33,66 @@
     return `<p class="note">${esc(I18N.t('basedOn', { n: lo === hi ? lo : `${lo}–${hi}` }))}${esc(hint)}</p>`;
   }
 
+  // ---- Boarding-pass look: check-in (expected SPM grades), boarding passes and a departures board.
+  // Decorative barcode, the same bars for the same text.
+  function barcode(s, w = 168, h = 42) {
+    let seed = [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), x = 0, bars = '';
+    while (x < w - 3) { seed = (seed * 1103515245 + 12345) >>> 0; const bw = 1 + ((seed >>> 16) % 3); bars += `<rect x="${x}" width="${bw}" height="${h}"/>`; x += bw + 1 + ((seed >>> 20) % 3); }
+    return `<svg class="barcode" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${bars}</svg>`;
+  }
+  // Split-flap board text: one tile per character, flipping in one after another.
+  const flap = (s) => `<span class="flap" aria-label="${esc(s)}">${[...String(s)].map((c, i) => `<span style="--i:${i}" aria-hidden="true">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</span>`;
+  const why = (e) => { const t = I18N.t, sub = t('subj');
+    return t('notYet', { x: e.missing.map((m) => (m.kind === 'credits' ? t('needCredits', { n: m.n }) : t(m.kind === 'credit' ? 'needCredit' : 'needPass', { s: sub[m.s] }))).join(t('listSep')) }); };
+
+  function checkin(g) {
+    const t = I18N.t, sub = t('subj'), opt = (v, cur) => `<option value="${v}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${v === '' ? '–' : v}</option>`;
+    return `<section class="section checkin no-print">${'<h3>' + esc(t('checkin')) + '</h3>'}
+      <p class="note">${esc(t('checkinSub'))}</p>
+      <div class="grades">${MDC.CORE.map((s) => `<label>${esc(sub[s])}<select data-g="${s}">${['', ...MDC.GRADES].map((v) => opt(v, g[s])).join('')}</select></label>`).join('')}
+        <label>${esc(t('otherCredits'))}<select data-g="other">${[0, 1, 2, 3, 4, 5, 6].map((v) => opt(v, g.other ?? 0)).join('')}</select></label>
+      </div></section>`;
+  }
+
+  function flights(r, meta) {
+    const t = I18N.t, g = meta.grades, code = (m) => 'MDC-' + m.id;
+    const el = (m) => MDC.eligible(m.id, g);
+    const pass = (m, i) => { const d = I18N.disc(m), e = el(m);
+      return `<article class="pass${i ? '' : ' first'}">
+        <div class="pass-main">
+          <div class="pass-head"><span>✈ ${esc(t('boardingPass'))}</span>${i === 0 ? `<span class="best">${esc(t('bestMatch'))}</span>` : ''}</div>
+          <div class="route"><div><small>${esc(t('from'))}</small><b>SPM</b></div><span class="plane" aria-hidden="true">✈</span><div><small>${esc(t('to'))}</small><b>${esc(t('college'))}</b></div></div>
+          <h4>${THEME.icon(m.id, 26)} ${esc(d.name)}</h4>
+          <dl class="fields">
+            <div><dt>${esc(t('passenger'))}</dt><dd>${esc(meta.visitorId || meta.avatar || '-')}</dd></div>
+            <div><dt>${esc(t('flight'))}</dt><dd>${code(m)}</dd></div>
+            <div><dt>${esc(t('matchL'))}</dt><dd>${pct(m.score)}</dd></div>
+            <div><dt>${esc(t('classL'))}</dt><dd>${esc(I18N.band(m.band))}</dd></div>
+          </dl>
+          <p class="note">${esc(t('buildsOn', { a: m.strengths.map((id) => (DIM()[id] || { short: id }).short).join(t('and')) }))}</p>
+          <p class="pass-status ${e ? (e.ok ? 'ok' : 'no') : ''}">${esc(e ? (e.ok ? t('stEligible') : why(e)) : t('checkInFirst'))}</p>
+        </div>
+        <div class="pass-stub">
+          <small>${esc(t('gate'))}</small><b class="gate">${i + 1}</b>
+          <small>${esc(t('flight'))}</small><b>${code(m)}</b>
+          ${barcode(code(m) + (meta.visitorId || ''))}
+        </div>
+        ${e && e.ok ? `<span class="stamp" aria-hidden="true">${esc(t('eligible'))}</span>` : ''}
+      </article>`; };
+    const onlyElig = meta.board === 'elig';
+    const rows = r.matches.map((m) => ({ m, e: el(m) })).filter((x) => !onlyElig || (x.e && x.e.ok));
+    return `<div class="passes">${r.top3.map(pass).join('')}</div>
+      <div class="board">
+        <div class="board-head"><h4>${esc(t('departures'))}</h4>
+          <div class="board-filter no-print">${['all', 'elig'].map((f) => `<button class="theme-btn" data-f="${f}" aria-pressed="${(meta.board || 'all') === f}">${esc(t(f === 'all' ? 'filterAll' : 'filterElig'))}</button>`).join('')}</div></div>
+        <table><thead><tr><th>${esc(t('flight'))}</th><th>${esc(t('destination'))}</th><th>${esc(t('matchL'))}</th><th>${esc(t('boardStatus'))}</th></tr></thead>
+        <tbody>${rows.map(({ m, e }) => `<tr><td>${flap(code(m))}</td><td>${esc(I18N.disc(m).short)}</td><td>${flap(pct(m.score))}</td>
+          <td class="st ${e ? (e.ok ? 'ok' : 'no') : ''}">${flap(t(e ? (e.ok ? 'stEligible' : 'stNotYet') : 'stCheckin'))}</td></tr>`).join('')}</tbody></table>
+        ${onlyElig && !rows.length ? `<p class="note">${esc(t('noneEligible'))}</p>` : ''}
+      </div>
+      <p class="note">${esc(t('reqNote'))}</p>`;
+  }
+
   // meta: { visitorId, date, schoolLevel (English value), mode, saved, counselling }
   window.renderReport = function (el, r, meta) {
     const t = I18N.t, dims = DIM();
@@ -44,6 +104,8 @@
     const int = MDC.DISCIPLINES.map((d) => ({ d, v: r.interest[d.id] })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
     const tips = [...(r.weakDims || []).map((id) => I18N.sug(id, '')).filter(Boolean), t('booth', { x: I18N.disc(r.matches[0]).short })];
     const H = (key) => `<h3>${THEME.icon(key, 28)}${esc(t(key))}</h3>`;
+    const board = THEME.is('boarding');
+    if (board) meta.grades = meta.grades || {}; // kept on meta so a language or look switch keeps them; never sent anywhere
     el.innerHTML = `
     <article class="card passport">
       <header>
@@ -52,6 +114,7 @@
           <h1>${esc(t('title'))}</h1>
           <div class="persona">${THEME.hero(meta.avatar, 56)}<div>${t('yourClass') ? `<small>${esc(t('yourClass'))}</small>` : ''}<strong><span class="hl">${esc(t('persona', { name: persona.name }))}</span></strong></div></div>
           <p>${esc(t('personaLine', { m: persona.meaning, a: persona.action }))}</p>
+          ${board ? `<span class="stamp approved" aria-hidden="true">${esc(t('approved'))}</span>` : ''}
           ${r.profiles.length > 1 ? `<div class="note">${esc(t('also'))} ${r.profiles.slice(1).map((p) => esc(I18N.profile(p).name)).join(t('listSep'))}</div>` : ''}
         </div>
         <div class="qr-box">
@@ -81,7 +144,8 @@
         </div>
       </section>
 
-      <section class="section">${H('secE')}
+      ${board ? checkin(meta.grades) + `<section class="section">${H('secE')}<div id="flights">${flights(r, meta)}</div></section>` : ''}
+      <section class="section"${board ? ' hidden' : ''}>${H('secE')}
         ${t('hpMp') ? `<p class="note legend">${esc(t('hpMp'))}</p>` : ''}
         <div class="grid top3">${r.top3.map((m, i) => { const d = I18N.disc(m); return `
           <div class="disc${i ? '' : ' first'}">
@@ -114,6 +178,12 @@
       <p class="section small-print">${esc(t('disclaimer'))}</p>
     </article>`;
 
+    if (board) {
+      const fl = el.querySelector('#flights');
+      const redraw = () => { fl.innerHTML = flights(r, meta); fl.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { meta.board = b.dataset.f; redraw(); })); };
+      el.querySelectorAll('[data-g]').forEach((s) => (s.onchange = () => { meta.grades[s.dataset.g] = s.dataset.g === 'other' ? Number(s.value) : s.value; redraw(); }));
+      redraw();
+    }
     const btn = el.querySelector('#counsel');
     if (btn) btn.onclick = async () => {
       btn.disabled = true;

@@ -63,6 +63,16 @@ assert.strictEqual(pc.correct.Q14, 0.5);
 
 // Tampered input is ignored.
 assert.strictEqual(E.score({ Q1: 99, I01: 7, X9: 1, Q2: '0', L01: 2.5 }).answered, 0);
+// Entry eligibility from expected SPM grades.
+{
+  assert.strictEqual(E.eligible('D1', { bm: 'A' }), null, 'needs all four core grades');
+  const good = { bm: 'B', eng: 'C', math: 'B', sci: 'C', other: 0 };
+  assert.ok(E.DISCIPLINES.every((d) => E.eligible(d.id, good).ok), 'four credits qualify for every diploma');
+  const weakMath = { ...good, math: 'D' };
+  assert.deepStrictEqual(E.eligible('D1', weakMath).missing, [{ kind: 'credit', s: 'math' }]);
+  assert.ok(E.eligible('D4', weakMath).ok, 'business needs no maths credit');
+  assert.deepStrictEqual(E.eligible('D4', { bm: 'G', eng: 'D', math: 'D', sci: 'D', other: 1 }).missing.map((m) => m.kind), ['credits', 'pass']);
+}
 console.log('engine ok');
 
 // Translations: every UI key, question, option list and label exists in BM and Chinese.

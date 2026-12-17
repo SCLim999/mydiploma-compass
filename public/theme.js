@@ -1,13 +1,13 @@
-// Visual themes the visitor can pick: warm tropical (default), 8-bit RPG, scrapbook journal, sky islands.
+// Visual themes the visitor can pick: warm tropical (default), boarding pass, 8-bit RPG, scrapbook journal, sky islands.
 // Each theme has its own stylesheet (theme-<id>.css), icon set and a few wording overrides.
 // Load in <head> right after <link id="theme-css">, so the right stylesheet applies before first paint.
 (function (root) {
   'use strict';
-  const IDS = ['tropical', 'rpg', 'journal', 'islands'];
+  const IDS = ['tropical', 'boarding', 'rpg', 'journal', 'islands'];
   const NAMES = {
-    en: { tropical: 'Tropical', rpg: '8-bit RPG', journal: 'Journal', islands: 'Sky islands', label: 'Style' },
-    ms: { tropical: 'Tropika', rpg: 'RPG 8-bit', journal: 'Jurnal', islands: 'Pulau langit', label: 'Gaya' },
-    zh: { tropical: '热带', rpg: '像素 RPG', journal: '手账', islands: '天空岛', label: '风格' },
+    en: { tropical: 'Tropical', boarding: 'Boarding pass', rpg: '8-bit RPG', journal: 'Journal', islands: 'Sky islands', label: 'Style' },
+    ms: { tropical: 'Tropika', boarding: 'Pas masuk', rpg: 'RPG 8-bit', journal: 'Jurnal', islands: 'Pulau langit', label: 'Gaya' },
+    zh: { tropical: '热带', boarding: '登机牌', rpg: '像素 RPG', journal: '手账', islands: '天空岛', label: '风格' },
   };
   // Wording that differs by theme; anything not listed uses i18n.js (written for the RPG theme).
   const base = {
@@ -29,6 +29,20 @@
         mapDone: 'Laluan selesai! Pasport Masa Depan anda sudah sedia.', clearedSub: 'Syabas! Kembali ke laluan anda untuk cabaran seterusnya.', youAreHere: 'Anda di sini', bestMatch: 'Paling sepadan' },
       zh: { ...base.zh, start: '出发吧！', mapBrief: '你的路线：跟着指南针完成每个挑战，抵达未来护照',
         mapDone: '路线完成！你的未来护照已经准备好了。', clearedSub: '做得好！回到路线，继续下一个挑战。', youAreHere: '你在这里', bestMatch: '最匹配' },
+    },
+    boarding: {
+      en: { ...base.en, gameTitle: 'Next stop: your future.', heroSub: 'Clear four checkpoints to earn your Future Passport and your boarding passes.', start: 'Check in ✈',
+        chooseAvatar: '1. Choose your traveller', chooseMode: '2. Choose your journey', mapBrief: 'Your itinerary: clear each checkpoint to reach your Future Passport',
+        mapDone: 'All checkpoints cleared! Your passport is ready to collect.', clearedSub: 'Stamp collected. Back to your itinerary for the next checkpoint.',
+        cleared: 'Checkpoint cleared: {name}', youAreHere: 'Now boarding', bestMatch: 'Best route', secE: 'E · Your boarding passes', secF: 'F · Before you fly' },
+      ms: { ...base.ms, gameTitle: 'Destinasi seterusnya: masa depan anda.', heroSub: 'Lepasi empat pusat pemeriksaan untuk mendapat Pasport Masa Depan dan pas masuk anda.', start: 'Daftar masuk ✈',
+        chooseAvatar: '1. Pilih pengembara anda', chooseMode: '2. Pilih perjalanan anda', mapBrief: 'Jadual perjalanan: lepasi setiap pusat pemeriksaan untuk sampai ke Pasport Masa Depan anda',
+        mapDone: 'Semua pusat pemeriksaan selesai! Pasport anda sedia untuk diambil.', clearedSub: 'Cop diperoleh. Kembali ke jadual perjalanan untuk pusat pemeriksaan seterusnya.',
+        cleared: 'Pusat pemeriksaan selesai: {name}', youAreHere: 'Sedang menaiki', bestMatch: 'Laluan terbaik', secE: 'E · Pas masuk anda', secF: 'F · Sebelum berlepas' },
+      zh: { ...base.zh, gameTitle: '下一站：你的未来。', heroSub: '通过四个检查站，领取你的未来护照和登机牌。', start: '办理值机 ✈',
+        chooseAvatar: '1. 选择你的旅客形象', chooseMode: '2. 选择你的旅程', mapBrief: '你的行程：通过每个检查站，抵达你的未来护照',
+        mapDone: '所有检查站都已通过！你的护照可以领取了。', clearedSub: '已盖章。回到行程，前往下一个检查站。',
+        cleared: '检查站通过：{name}', youAreHere: '正在登机', bestMatch: '最佳航线', secE: 'E · 你的登机牌', secF: 'F · 起飞之前' },
     },
     rpg: {},
     journal: {
@@ -53,6 +67,7 @@
     secD: 'potion', secE: 'compass', secF: 'star', star: 'star', lock: 'lock', quick: 'bolt', full: 'star', title: 'compass', cleared: 'chest' };
   const DOODLE_KEYS = { brain: 'brain', tech: 'robot', cb: 'bulb', self: 'compass', passport: 'cap', secA: 'pencil', secB: 'brain', secC: 'star',
     secD: 'check', secE: 'compass', secF: 'cap', star: 'star', cleared: 'star', title: 'compass' };
+  const BOARD = { title: '✈️', passport: '🛂', star: '🛂', cleared: '🛂', quick: '🛫', full: '🌏' };
   const EMOJI = { title: '🧭', passport: '🎓', star: '🏅', cleared: '🏅', quick: '⚡', full: '🌍' };
   // Tropical: a flat compass whose needle swings and settles (CSS animates .needle).
   const compass = (size) => `<svg class="compass" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">
@@ -91,8 +106,8 @@
       if (id === 'journal' && DOODLE_KEYS[key]) return root.DOODLE[DOODLE_KEYS[key]](size);
       if (id === 'tropical' && (key === 'title' || key === 'cleared')) return compass(size);
       if (id === 'tropical' && key === 'star') return emo('🌺', size);
-      if ((id === 'islands' || id === 'tropical') && key.startsWith('sec')) return '';
-      return emo(EMOJI[key] || engineEmoji(key), size);
+      if (id !== 'rpg' && id !== 'journal' && key.startsWith('sec')) return '';
+      return emo((id === 'boarding' && BOARD[key]) || EMOJI[key] || engineEmoji(key), size);
     },
     hero: (avatar, size = 36, label) => (id === 'rpg' ? root.PIX.hero(avatar, size, label) : emo(avatar, size)),
     // Rating-scale marker for answer k (1–5).
@@ -104,7 +119,7 @@
     here(avatar, text) {
       if (id === 'rpg') return `<span class="here" aria-hidden="true">${text}${root.PIX.hero(avatar, 36)}</span>`;
       if (id === 'journal') return `<span class="here" aria-hidden="true"><span class="av">${avatar}</span>${root.DOODLE.arrow(46)}${text}</span>`;
-      if (id === 'tropical') return `<span class="here" aria-hidden="true"><span class="av">${avatar}</span>${text}</span>`;
+      if (id === 'tropical' || id === 'boarding') return `<span class="here" aria-hidden="true"><span class="av">${avatar}</span>${text}</span>`;
       return `<span class="here" aria-hidden="true">${avatar}</span>`;
     },
     // Replay the compass needle swing (the top-bar compass stays on screen between pages).
@@ -112,7 +127,7 @@
       if (typeof document === 'undefined') return;
       document.querySelectorAll('.compass .needle').forEach((n) => { n.classList.remove('swing'); n.getBoundingClientRect(); n.classList.add('swing'); });
     },
-    doneMark: (text) => (id === 'rpg' ? text : id === 'journal' ? root.DOODLE.check(30) : id === 'tropical' ? '✓' : '🏅'),
+    doneMark: (text) => (id === 'rpg' ? text : id === 'journal' ? root.DOODLE.check(30) : id === 'tropical' || id === 'boarding' ? '✓' : '🏅'),
     // Pen underline under page headings (journal only).
     underline: () => (id === 'journal' ? root.DOODLE.squiggle() : ''),
     switcher(el, onChange) {

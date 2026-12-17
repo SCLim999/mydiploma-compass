@@ -60,7 +60,7 @@ a { color: var(--teal-ink); }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--head); font-weight: 600; font-size: 1.2rem; white-space: nowrap; }
 .switches { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.lang-switch, .theme-switch { display: flex; gap: 2px; padding: 4px; background: rgba(255, 255, 255, .75); border-radius: 99px; box-shadow: 0 1px 3px rgba(140, 80, 20, .1); }
+.lang-switch, .theme-switch { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; background: rgba(255, 255, 255, .75); border-radius: 20px; box-shadow: 0 1px 3px rgba(140, 80, 20, .1); }
 .lang-btn, .theme-btn { font: 700 .9rem var(--body); color: var(--ink); background: none; border: 0; padding: 7px 13px; border-radius: 99px; cursor: pointer; white-space: nowrap; }
 .lang-btn[aria-pressed=true], .theme-btn[aria-pressed=true] { background: var(--ink); color: var(--cream); }
 .pill { font-weight: 800; padding: 7px 14px; background: #fff; border-radius: 99px; box-shadow: 0 1px 3px rgba(140, 80, 20, .1); }

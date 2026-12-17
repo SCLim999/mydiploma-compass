@@ -319,6 +319,29 @@
     };
   }
 
-  const api = { VERSION, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
+  // Entry eligibility from expected SPM grades (used by the boarding-pass look; grades are never sent to the server).
+  // shortcut: placeholder rules, not the college's real entry requirements; replace with the admissions office's rules before Open Day.
+  const GRADES = ['A+', 'A', 'A-', 'B+', 'B', 'C+', 'C', 'D', 'E', 'G']; // C or better = credit, E or better = pass
+  const CORE = ['bm', 'eng', 'math', 'sci'];
+  const ENTRY = {
+    base: { credits: 3, pass: ['bm'], credit: [] },
+    D1: { credit: ['math'] }, D2: { credit: ['math'], pass: ['bm', 'sci'] }, D3: { credit: ['math'], pass: ['bm', 'sci'] },
+    D4: { pass: ['bm', 'eng'] }, D5: { pass: ['bm', 'eng'] }, D6: { credit: ['math'] },
+    D7: { credit: ['math'], pass: ['bm', 'sci'] }, D8: { credit: ['math'], pass: ['bm', 'sci'] },
+  };
+  // g = { bm, eng, math, sci: grade, other: number of other subjects with a credit }.
+  // Returns null until all four core grades are given, else { ok, missing: [{ kind: 'credits'|'credit'|'pass', n?, s? }] }.
+  function eligible(id, g = {}) {
+    if (CORE.some((s) => !GRADES.includes(g[s]))) return null;
+    const rule = { ...ENTRY.base, ...ENTRY[id] }, lv = (s) => GRADES.indexOf(g[s]);
+    const credits = CORE.filter((s) => lv(s) <= 6).length + Math.max(0, Number(g.other) || 0);
+    const missing = [];
+    if (credits < rule.credits) missing.push({ kind: 'credits', n: rule.credits });
+    rule.credit.filter((s) => lv(s) > 6).forEach((s) => missing.push({ kind: 'credit', s }));
+    rule.pass.filter((s) => lv(s) > 8).forEach((s) => missing.push({ kind: 'pass', s }));
+    return { ok: !missing.length, missing };
+  }
+
+  const api = { VERSION, GRADES, CORE, ENTRY, eligible, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MDC = api;
 })(typeof window !== 'undefined' ? window : globalThis);
