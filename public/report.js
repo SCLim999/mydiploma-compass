@@ -200,7 +200,7 @@
       </section>
 
       <section class="section two">
-        <div>${H('secB')}${radar(r.aptitude)}${basis(r, meta)}</div>
+        <div>${H('secB')}${radar(r.aptitude)}${basis(r, meta)}${r.rushed >= 3 ? `<p class="note rushed">${esc(I18N.t('rushedNote', { n: r.rushed }))}</p>` : ''}</div>
         <div>
           ${H('secC')}
           <div class="bars">${int.map((x) => bar(I18N.disc(x.d).short, x.v, 'mp', THEME.icon(x.d.id, 18))).join('')}</div>

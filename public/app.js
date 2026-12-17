@@ -10,7 +10,7 @@
 
   let S;
   const fresh = () => ({ mode: 'quick', avatar: AVATARS[0], schoolLevel: '', curious: '', consent: false,
-    plan: null, stage: 0, idx: 0, answers: {}, done: [], startedAt: 0, attemptId: null, visitorId: null, token: null, screen: null });
+    plan: null, stage: 0, idx: 0, answers: {}, times: {}, shown: {}, done: [], startedAt: 0, attemptId: null, visitorId: null, token: null, screen: null });
   S = fresh();
   const show = (fn) => { S.screen = fn; fn(); THEME.spin(); };
 
@@ -107,6 +107,7 @@
     const st = MDC.STAGES[S.stage], items = S.plan[st.id], q = items[S.idx];
     const total = Object.values(S.plan).flat().length, answered = Object.keys(S.answers).length;
     const tq = I18N.q(q);
+    S.shown[q.id] ??= performance.now();
     const scale = I18N.scale(q.kind, q.kind === 'interest' ? MDC.SCALE : MDC.SCALE_AGREE);
     app.innerHTML = `
       <div class="progress" role="progressbar" aria-valuenow="${answered}" aria-valuemax="${total}"><div style="width:${(answered / total) * 100}%"></div></div>
@@ -123,6 +124,7 @@
       </div>`;
     const answer = (v) => {
       S.answers[q.id] = v;
+      S.times[q.id] = Math.round(performance.now() - S.shown[q.id]);
       if (++S.idx < items.length) return show(ask);
       S.done.push(st.id);
       show(() => cleared(st));
@@ -180,10 +182,10 @@
     const duration = Math.round((Date.now() - S.startedAt) / 1000);
     let result = null, saved = false;
     if (S.attemptId) {
-      const r = await api('/api/submit', { attemptId: S.attemptId, token: S.token, answers: S.answers, durationSec: duration });
+      const r = await api('/api/submit', { attemptId: S.attemptId, token: S.token, answers: S.answers, times: S.times, durationSec: duration });
       if (r) { result = r.result; saved = true; }
     }
-    if (!result) result = MDC.score(S.answers); // offline or not consented: score in the browser
+    if (!result) result = MDC.score(S.answers, S.times); // offline or not consented: score in the browser
     const meta = { visitorId: saved ? S.visitorId : '', date: new Date().toISOString().slice(0, 10), schoolLevel: S.schoolLevel, mode: S.mode, avatar: S.avatar, saved };
     show(() => {
       renderReport(app, result, meta);

@@ -2,7 +2,7 @@
 // Shared by the browser (window.MDC) and the server (require), so the server can re-score submitted answers.
 (function (root) {
   'use strict';
-  const VERSION = 'qb-1.3.0'; // bump when questions, weights or scoring rules change; stored on every attempt
+  const VERSION = 'qb-1.4.0'; // bump when questions, weights or scoring rules change; stored on every attempt
 
   const DIMS = [
     { id: 'logical', name: 'Logical reasoning', short: 'Logical', marks: 12 },
@@ -45,7 +45,7 @@
   // Credit 0..1 earned by choosing option v.
   const creditOf = (item, v) => (item.credit ? item.credit[v] : v === item.answer ? 1 : 0);
   const QUESTIONS = [
-    // Logical reasoning (8)
+    // Logical reasoning (9)
     q('Q1', 'logical', 3, 'Find the missing number: 2, 6, 12, 20, 30, ?', ['36', '40', '42', '48'], 2),
     q('Q2', 'logical', 3, 'All robots in a laboratory are machines. Some machines can operate automatically. Which statement is definitely true?',
       ['All robots are machines', 'All machines are robots', 'All robots operate automatically', 'No robots are machines'], 0),
@@ -57,28 +57,37 @@
     // Spec listed "All computers are laptops" twice; fourth option replaced.
     q('Q19', 'logical', 2, 'All laptops are computers. Which statement must be true?',
       ['All computers are laptops', 'Laptops are computers', 'No computers are laptops', 'Some laptops are not computers'], 1),
-    // Computational thinking (8)
+    q('Q44', 'logical', 3, 'Ali, Ben, Chen, Dina and Eva stand in a line of five. Ali is in the middle. Ben is directly to Ali\'s left. Chen is at the far right. Dina is not next to Chen. Where is Dina?',
+      ['Position 1 (far left)', 'Position 2', 'Position 4', 'Cannot tell'], 0),
+    // Computational thinking (9 asked; Q5 and Q20 retired)
     // Q37 replaces the spec's Q4 (same skill, now interactive). New id so stored Q4 answers are not misread.
     // value = index into PERMS of the order the student tapped the blocks; only Move → Turn → Pick up reaches the star.
     { id: 'Q37', kind: 'cognitive', dim: 'computational', level: 2, interactive: 'program',
       text: 'Help the robot get the star ⭐. The robot picks up whatever is directly in front of it. Tap the three blocks in order, then press Run.',
       blocks: ['Move forward', 'Turn right', 'Pick up'], options: PERMS.map((p) => p.map((i) => ['Move forward', 'Turn right', 'Pick up'][i]).join(' → ')), answer: 0 },
-    q('Q5', 'computational', 2, 'What does this program display?', ['12', '14', '20', '24'], 1, 'let x = 4;\nlet y = 3;\nconsole.log(x * y + 2);'),
+    // Q5 and Q20 tested prior coding knowledge (operator precedence, reading code), not thinking. Retired: never asked,
+    // kept only so reports saved under earlier versions still score the same. Q38 and Q39 replace them.
+    { ...q('Q5', 'computational', 2, 'What does this program display?', ['12', '14', '20', '24'], 1, 'let x = 4;\nlet y = 3;\nconsole.log(x * y + 2);'), retired: true },
     q('Q6', 'computational', 1, 'A program should repeat an instruction five times, but it repeats it only four times. What should you do first?',
       ['Delete the whole program', 'Check the loop condition', 'Change the computer', 'Ignore the problem'], 1),
-    q('Q20', 'computational', 3, 'What is the result of 5 + 2 * 3 in a program?', ['21', '11', '15', '10'], 1),
+    { ...q('Q20', 'computational', 3, 'What is the result of 5 + 2 * 3 in a program?', ['21', '11', '15', '10'], 1), retired: true },
+    q('Q38', 'computational', 2, 'A robot starts facing north. It turns right, turns right again, then turns left. Which way is it facing now?', ['North', 'East', 'South', 'West'], 1),
+    q('Q39', 'computational', 3, 'Start with 3. Repeat these two steps 3 times: double the number, then subtract 1. What is the final number?', ['11', '15', '17', '23'], 2),
+    q('Q40', 'computational', 3, 'Four cards lie in a row: 4, 1, 3, 2. You may only swap two cards that are next to each other. What is the fewest swaps needed to put them in order 1, 2, 3, 4?', ['2', '3', '4', '5'], 2),
     q('Q21', 'computational', 1, 'Which programming structure repeats instructions?', ['Loop', 'Variable', 'Output', 'Comment'], 0),
     q('Q22', 'computational', 1, 'What should happen first in a program that calculates a total?', ['Display', 'Input values', 'Print result', 'Close program'], 1),
     q('Q23', 'computational', 2, 'If a condition is false, which programming structure can choose another action?', ['If-else', 'Comment', 'Variable', 'Print'], 0),
     q('Q24', 'computational', 1, 'A robot must visit four rooms. What is a useful first step?', ['Plan the route', 'Move randomly', 'Switch off the robot', 'Ignore the rooms'], 0),
-    // Numerical reasoning (6)
+    // Numerical reasoning (8)
     q('Q7', 'numerical', 2, 'A product costs RM200. Its price increases by 10%. What is the new price?', ['RM210', 'RM220', 'RM230', 'RM240'], 1),
     q('Q8', 'numerical', 1, 'What is the next number? 5, 10, 20, 40, ?', ['45', '60', '80', '100'], 2),
     q('Q25', 'numerical', 1, 'What is 25% of 80?', ['10', '15', '20', '25'], 2),
     q('Q26', 'numerical', 2, 'The ratio 3:6 is equivalent to?', ['1:2', '2:3', '3:4', '1:3'], 0),
     q('Q27', 'numerical', 1, 'What is the average of 10, 20 and 30?', ['15', '20', '25', '30'], 1),
     q('Q28', 'numerical', 2, 'A machine produces 5 items per minute. How many items in 8 minutes?', ['13', '35', '40', '45'], 2),
-    // Spatial reasoning (6)
+    q('Q41', 'numerical', 3, 'A bag costs RM80. It is sold at 25% off, then a 10% service charge is added to the sale price. What do you pay?', ['RM66', 'RM68', 'RM70', 'RM72'], 0),
+    q('Q42', 'numerical', 3, '4 machines make 120 parts in 6 hours. Working at the same rate, how many parts do 6 machines make in 4 hours?', ['80', '100', '120', '180'], 2),
+    // Spatial reasoning (7)
     q('Q9', 'spatial', 1, 'A cube has six faces. If you paint all its outside faces, how many faces are painted?', ['4', '5', '6', '8'], 2),
     q('Q10', 'spatial', 1, 'You have four identical square tiles. Which arrangement forms a larger square with no gaps?',
       ['Two tiles in one row', 'Four tiles in a 2 × 2 square', 'Four tiles in a straight line', 'Three tiles together and one separated'], 1),
@@ -86,8 +95,9 @@
     q('Q30', 'spatial', 2, 'Which object has a circular base and one curved surface?', ['Cube', 'Cone', 'Pyramid', 'Cuboid'], 1),
     q('Q31', 'spatial', 2, 'A square is rotated 90 degrees. What shape is it now?', ['Triangle', 'Rectangle', 'Square', 'Circle'], 2),
     q('Q32', 'spatial', 1, 'Which view shows an object from directly above?', ['Front', 'Side', 'Top', 'Bottom'], 2),
+    q('Q43', 'spatial', 3, 'A large cube is made of 27 small cubes (3 × 3 × 3). The outside of the large cube is painted. How many small cubes have exactly two painted faces?', ['6', '8', '12', '24'], 2),
     // Scenario items: every option is plausible; credit[] gives partial credit per option (1 best ... 0 weakest).
-    // Creative problem-solving (4)
+    // Creative problem-solving (5)
     sc('Q11', 'creative', 1, 'Your school wants to reduce plastic waste. Which would you do first?', [
       ['Find out where most of the plastic waste comes from, then try a reusable container scheme', 1],
       ['Put up posters asking students to use less plastic', 0.5],
@@ -108,7 +118,12 @@
       ['Pick the idea most of the team likes and build the final product straight away', 0.5],
       ['Spend most of the time researching and decide near the deadline', 0.25],
       ['Make something decorative because it is the quickest', 0]]),
-    // Analytical decision-making (4)
+    sc('Q45', 'creative', 3, 'You built a simple app idea. Some testers love it, but others get stuck on the first screen. What do you do next?', [
+      ['Watch a few testers use it, find where they get stuck, and redesign those parts', 1],
+      ['Write a long help guide that explains every screen', 0.5],
+      ['Keep it as it is, since some testers already love it', 0.25],
+      ['Drop it and start a completely new idea', 0]]),
+    // Analytical decision-making (5)
     sc('Q13', 'analytical', 1, 'Your team has RM100 to organise a school event. Which approach is most sensible?', [
       ['List the essential costs, compare prices, then set a budget for each item', 1],
       ['Pay for the most important item first and see how much is left', 0.5],
@@ -129,6 +144,11 @@
       ['Repeat the experiment exactly the same way once more', 0.5],
       ['Write down the result and report it without checking', 0.25],
       ['Use a classmate\'s result instead', 0]]),
+    sc('Q46', 'analytical', 3, 'A factory needs a part. Supplier A charges RM5 each and delivers in 2 weeks. Supplier B charges RM6 each and delivers in 2 days. The factory runs out in 5 days. What is the best plan?', [
+      ['Order enough from B to last until A can deliver, and order the rest from A', 1],
+      ['Order everything from B because it is faster', 0.5],
+      ['Order everything from A because it is cheaper', 0],
+      ['Wait and decide when the parts run out', 0]]),
   ];
 
   const s = (id, kind, text) => ({ id, kind, text });
@@ -194,7 +214,7 @@
       let items = [];
       if (st.dims) {
         for (const d of st.dims) {
-          const pool = shuffle(QUESTIONS.filter((x) => x.dim === d), rnd);
+          const pool = shuffle(QUESTIONS.filter((x) => x.dim === d && !x.retired), rnd);
           items.push(...(quick ? spread(pool, QUICK[d]) : pool));
         }
         items = shuffle(items, rnd).map((x) => ({ ...x, shuffledOptions: shuffle(x.options.map((text, i) => ({ text, i })), rnd),
@@ -253,7 +273,11 @@
   ];
 
   // answers: { Q1: originalOptionIndex, I01: rating 1..5, L01: rating 1..5 }. Unknown ids and bad values are ignored.
-  function score(answers) {
+  // A puzzle answered faster than this was probably not read properly (shown on the passport and to staff).
+  const RUSH_MS = 3000;
+
+  // times (optional) = { questionId: milliseconds from showing the question to answering it }.
+  function score(answers, times = {}) {
     const clean = {};
     for (const [id, v] of Object.entries(answers || {})) {
       const item = BY_ID[id];
@@ -304,6 +328,7 @@
       answered: Object.keys(clean).length,
       aptitude: Object.fromEntries(DIMS.map((d) => [d.id, r1(apt[d.id])])),
       aptCount, // questions answered per skill: how much each aptitude score rests on
+      rushed: Object.keys(clean).filter((id) => BY_ID[id].kind === 'cognitive' && Number.isFinite(times[id]) && times[id] < RUSH_MS).length,
       interest: Object.fromEntries(Object.entries(int).map(([k, v]) => [k, r1(v)])),
       readiness: r1(readiness),
       aptitudeTotal: r1(A),
@@ -346,6 +371,6 @@
   // shortcut: empty until admissions supplies real durations and fees; fill in years (number) and fee (RM per programme).
   const PROGRAMME = { D1: {}, D2: {}, D3: {}, D4: {}, D5: {}, D6: {}, D7: {}, D8: {} };
 
-  const api = { VERSION, GRADES, CORE, ENTRY, eligible, PROGRAMME, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
+  const api = { VERSION, GRADES, CORE, ENTRY, eligible, PROGRAMME, RUSH_MS, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MDC = api;
 })(typeof window !== 'undefined' ? window : globalThis);

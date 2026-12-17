@@ -28,7 +28,7 @@ If `ADMIN_KEY` is not set, the server makes a random key at startup and prints i
 
 | File | What it holds |
 |------|---------------|
-| `public/engine.js` | All 54 items, the Quick (27-item: 3 per skill, mixed difficulty) and Full (54-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
+| `public/engine.js` | All items, the Quick (27-item: one easy, one medium and one hard question per skill) and Full (61-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
 | `public/app.js` | The game flow: welcome screen, challenge map, questions, badges and kiosk idle reset (3 minutes). |
 | `public/theme.js` | The eight looks: which stylesheet loads, icons, and wording that differs by look. |
 | `public/theme-*.css` | One stylesheet per look: `tropical` (warm tropical flat illustration), `boarding` (vintage boarding pass), `board` (board game), `blueprint` (engineering blueprint), `y2k` (Y2K retro web and stickers), `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |
@@ -76,7 +76,13 @@ Every picture keeps its text label, so it still works with screen readers and in
 
 **Q37, the robot puzzle**, replaces the spec's Q4. Students tap three instruction blocks in order, then press Run, and the robot acts out their program on a grid. The robot picks up only what is directly in front of it, so students have to work out the order rather than read it from the question. Only Move forward → Turn right → Pick up reaches the star, and `node test.js` checks this. The blocks always start in a shuffled, unsolved order.
 
-Q37 has a new id, so answers saved for the old Q4 are ignored rather than misread. The question bank is now version `qb-1.2.0`.
+Q37 has a new id, so answers saved for the old Q4 are ignored rather than misread.
+
+## Question bank qb-1.4.0
+
+- Q5 and Q20 tested whether a student already knew code (reading `console.log`, operator precedence). They are retired: never asked, but kept in the bank so reports saved earlier still score the same. Q38 (robot directions) and Q39 (repeat steps) replace them.
+- Seven new hard (level 3) questions, so every skill now has easy, medium and hard items: Q40 (fewest swaps), Q41 (discount then service charge), Q42 (machines and hours), Q43 (painted 3 × 3 × 3 cube), Q44 (who stands where), Q45 (app testers stuck, scenario) and Q46 (two suppliers, scenario).
+- The BM and Chinese wording of Q38–Q46 is a first draft: have language teachers check it, and academic staff check the Q45/Q46 credits.
 
 ## Changing questions or weights
 
@@ -89,10 +95,13 @@ The admin dashboard's **Question analysis** table covers the current question-ba
 - **Facility:** the average credit students earned on a question.
 - **Separation:** how much better the top half of students did than the bottom half.
 - **Suggested level:** a difficulty level worked out from facility.
+- **Median time** and **Rushed:** the typical seconds to answer, and the share of answers given in under 3 seconds.
 
-Questions marked too easy, too hard or weak separation need rewriting. Wait for about 30 answers per question before judging.
+Questions marked too easy, too hard or weak separation need rewriting.
 
-The 8 creative and analytical questions are scenarios where every option is plausible. Each option earns a credit of 1, 0.5, 0.25 or 0. Academic staff should review those credits.
+Every answer stores how long it took (from showing the question to answering it). Times never change a score. A visitor who answered 3 or more puzzles in under 3 seconds is marked ⚠ in **Recent visitors**, the CSV has a `rushed_answers` column, and their passport gently says the scores may understate them. Wait for about 30 answers per question before judging.
+
+The 10 creative and analytical questions are scenarios where every option is plausible. Each option earns a credit of 1, 0.5, 0.25 or 0. Academic staff should review those credits.
 
 ## Scoring (as specified)
 

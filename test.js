@@ -2,9 +2,13 @@
 const assert = require('node:assert');
 const E = require('./public/engine.js');
 
-assert.strictEqual(E.ALL.length, 54, '54 assessment items');
-const count = (d) => E.QUESTIONS.filter((q) => q.dim === d).length;
-assert.deepStrictEqual(E.DIMS.map((d) => count(d.id)), [8, 8, 6, 6, 4, 4]);
+const ACTIVE = E.QUESTIONS.filter((q) => !q.retired);
+assert.deepStrictEqual(E.QUESTIONS.filter((q) => q.retired).map((q) => q.id), ['Q5', 'Q20'], 'only the coding-knowledge items are retired');
+assert.strictEqual(ACTIVE.length + E.INTEREST.length + E.READINESS.length, 61, '61 assessment items asked');
+const count = (d) => ACTIVE.filter((q) => q.dim === d).length;
+assert.deepStrictEqual(E.DIMS.map((d) => count(d.id)), [9, 9, 8, 7, 5, 5]);
+// Every skill has an easy, a medium and a hard question.
+for (const d of E.DIMS) assert.deepStrictEqual([...new Set(ACTIVE.filter((q) => q.dim === d.id).map((q) => q.level))].sort(), [1, 2, 3], d.id + ' has all three levels');
 for (const d of E.DISCIPLINES) assert.strictEqual(Object.values(d.w).reduce((a, b) => a + b, 0), 100, d.id + ' weights total 100');
 for (const q of E.QUESTIONS) {
   assert.ok(q.answer >= 0 && q.answer < q.options.length, q.id + ' answer in range');
@@ -20,20 +24,21 @@ for (let i = 0; i < 50; i++) {
   for (const d of E.DIMS) {
     const mine = items.filter((x) => x.dim === d.id);
     assert.strictEqual(mine.length, 3, d.id + ' has 3 questions');
-    assert.ok(new Set(mine.map((x) => x.level)).size >= 2, d.id + ' mixes difficulty levels');
+    assert.deepStrictEqual(mine.map((x) => x.level).sort(), [1, 2, 3], d.id + ' gets one easy, one medium, one hard');
+    assert.ok(mine.every((x) => !x.retired), 'retired items are never asked');
   }
   const ids = new Set(items.map((x) => x.id));
   for (const d of E.DISCIPLINES) assert.ok(d.interest.some((id) => ids.has(id)), d.id + ' interest covered');
 }
-assert.strictEqual(Object.values(E.pick('full')).flat().length, 54);
+assert.strictEqual(Object.values(E.pick('full')).flat().length, 61);
 
 // Perfect answers and max ratings give 100 everywhere.
 const perfect = {};
-for (const q of E.QUESTIONS) perfect[q.id] = q.answer;
+for (const q of ACTIVE) perfect[q.id] = q.answer;
 for (const q of [...E.INTEREST, ...E.READINESS]) perfect[q.id] = 5;
 const top = E.score(perfect);
 assert.ok(Object.values(top.aptitude).every((v) => v === 100));
-assert.deepStrictEqual(top.aptCount, Object.fromEntries(E.DIMS.map((d) => [d.id, E.QUESTIONS.filter((q) => q.dim === d.id).length])), 'aptCount counts answered questions per skill');
+assert.deepStrictEqual(top.aptCount, Object.fromEntries(E.DIMS.map((d) => [d.id, ACTIVE.filter((q) => q.dim === d.id).length])), 'aptCount counts answered questions per skill');
 assert.strictEqual(top.overall, 100);
 assert.ok(top.matches.every((m) => m.score === 100 && m.band === 'Strong area to explore'));
 
@@ -49,7 +54,7 @@ assert.strictEqual(r.top3[0].id, 'D1');
 
 // Scenario items: credit per option, best option = answer with credit 1, and partial credit is scored.
 const scen = E.QUESTIONS.filter((q) => q.credit);
-assert.strictEqual(scen.length, 8);
+assert.strictEqual(scen.length, 10);
 for (const q of scen) {
   assert.strictEqual(q.credit.length, q.options.length, q.id + ' credit per option');
   assert.strictEqual(q.credit[q.answer], 1, q.id + ' answer has full credit');
@@ -61,6 +66,11 @@ const pc = E.score({ Q13: E.BY_ID.Q13.answer, Q14: q14half });
 assert.strictEqual(pc.aptitude.analytical, 66.7);
 assert.strictEqual(pc.correct.Q14, 0.5);
 
+// Reports saved before Q5/Q20 were retired still score them.
+assert.strictEqual(E.score({ Q5: 1, Q20: 1 }).aptitude.computational, 100);
+// Rushed answers: puzzles answered in under 3 seconds are counted; ratings and missing times are not.
+assert.strictEqual(E.score({ Q1: 2, Q3: 2, Q15: 1, I01: 5 }, { Q1: 900, Q3: 2999, Q15: 3000, I01: 100 }).rushed, 2);
+assert.strictEqual(E.score({ Q1: 2 }).rushed, 0);
 // Tampered input is ignored.
 assert.strictEqual(E.score({ Q1: 99, I01: 7, X9: 1, Q2: '0', L01: 2.5 }).answered, 0);
 // Entry eligibility from expected SPM grades.

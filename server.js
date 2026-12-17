@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS matches (
 
 // Older databases lack attempts.lang: add it once.
 if (!db.prepare('PRAGMA table_info(attempts)').all().some((c) => c.name === 'lang')) db.exec("ALTER TABLE attempts ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'");
+// Older databases lack answers.time_ms (milliseconds to answer): add it once.
+if (!db.prepare('PRAGMA table_info(answers)').all().some((c) => c.name === 'time_ms')) db.exec('ALTER TABLE answers ADD COLUMN time_ms INTEGER');
 const LANGS = new Set(['en', 'ms', 'zh']);
 const CONSENT_TEXT = 'Save answers and results under an anonymous visitor ID for the report and programme improvement.';
 const LEVELS = new Set(['Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5', 'Form 6 / Pre-U', 'Other']);
@@ -69,8 +71,10 @@ function loadReport(visitorId) {
   const a = db.prepare(`SELECT a.*, s.visitor_id, s.school_level, s.avatar FROM attempts a JOIN students s ON s.id = a.student_id
     WHERE s.visitor_id = ? AND a.status = 'completed' ORDER BY a.id DESC LIMIT 1`).get(visitorId);
   if (!a) return null;
-  const answers = Object.fromEntries(db.prepare('SELECT question_id, value FROM answers WHERE attempt_id = ?').all(a.id).map((r) => [r.question_id, r.value]));
-  const { clean, correct, ...result } = E.score(answers); // never send the answer key back
+  const rows = db.prepare('SELECT question_id, value, time_ms FROM answers WHERE attempt_id = ?').all(a.id);
+  const answers = Object.fromEntries(rows.map((r) => [r.question_id, r.value]));
+  const times = Object.fromEntries(rows.filter((r) => r.time_ms != null).map((r) => [r.question_id, r.time_ms]));
+  const { clean, correct, ...result } = E.score(answers, times); // never send the answer key back
   return { result, meta: { visitorId: a.visitor_id, date: a.completed_at.slice(0, 10), schoolLevel: a.school_level, mode: a.mode, avatar: a.avatar, counselling: !!a.counselling } };
 }
 
@@ -78,21 +82,24 @@ function loadReport(visitorId) {
 // (facility among the top half of students by overall score minus the bottom half).
 function itemAnalysis(lang) {
   const L = LANGS.has(lang) ? lang : null; // null = all languages
-  const rows = db.prepare(`SELECT ans.question_id q, ans.correct c, a.overall o FROM answers ans JOIN attempts a ON a.id = ans.attempt_id
+  const rows = db.prepare(`SELECT ans.question_id q, ans.correct c, ans.time_ms t, a.overall o FROM answers ans JOIN attempts a ON a.id = ans.attempt_id
     WHERE a.status = 'completed' AND a.engine_version = ? AND (? IS NULL OR a.lang = ?) AND ans.correct IS NOT NULL`).all(E.VERSION, L, L);
   const overall = db.prepare("SELECT overall FROM attempts WHERE status = 'completed' AND engine_version = ? AND (? IS NULL OR lang = ?) ORDER BY overall").all(E.VERSION, L, L).map((r) => r.overall);
   const median = overall.length ? overall[Math.floor(overall.length / 2)] : 0;
   const by = {};
   for (const r of rows) {
-    const x = (by[r.q] ??= { n: 0, sum: 0, hi: [0, 0], lo: [0, 0] });
+    const x = (by[r.q] ??= { n: 0, sum: 0, hi: [0, 0], lo: [0, 0], t: [] });
     x.n++; x.sum += r.c;
+    if (r.t != null) x.t.push(r.t);
     const g = r.o >= median ? x.hi : x.lo; g[0] += r.c; g[1]++;
   }
-  return E.QUESTIONS.map((q) => {
+  return E.QUESTIONS.filter((q) => !q.retired).map((q) => {
     const x = by[q.id];
     if (!x) return { id: q.id, n: 0 };
+    const t = x.t.sort((p, q2) => p - q2);
     const disc = x.hi[1] && x.lo[1] ? x.hi[0] / x.hi[1] - x.lo[0] / x.lo[1] : null;
-    return { id: q.id, n: x.n, facility: Math.round((x.sum / x.n) * 100), discrimination: disc == null ? null : Math.round(disc * 100) / 100 };
+    return { id: q.id, n: x.n, facility: Math.round((x.sum / x.n) * 100), discrimination: disc == null ? null : Math.round(disc * 100) / 100,
+      medianSec: t.length ? Math.round(t[Math.floor(t.length / 2)] / 100) / 10 : null, rushedPct: t.length ? Math.round((t.filter((v) => v < E.RUSH_MS).length / t.length) * 100) : null };
   });
 }
 
@@ -120,12 +127,15 @@ const routes = {
     const a = db.prepare('SELECT * FROM attempts WHERE id = ?').get(Number(b.attemptId));
     if (!a || a.token !== b.token) return json(res, 404, { error: 'attempt not found' });
     if (a.status === 'completed') return json(res, 409, { error: 'already submitted' });
-    const r = E.score(b.answers); // re-score on the server: the browser's numbers are never trusted
+    // Times are only used to flag rushed answers; keep whole milliseconds up to an hour, drop anything else.
+    const times = {};
+    for (const [qid, ms] of Object.entries(b.times && typeof b.times === 'object' ? b.times : {})) if (Number.isInteger(ms) && ms >= 0 && ms <= 3_600_000) times[qid] = ms;
+    const r = E.score(b.answers, times); // re-score on the server: the browser's numbers are never trusted
     if (!r.answered) return json(res, 400, { error: 'no valid answers' });
     db.exec('BEGIN');
     try {
-      const ins = db.prepare('INSERT INTO answers (attempt_id, question_id, value, correct) VALUES (?, ?, ?, ?)');
-      for (const [qid, v] of Object.entries(r.clean)) ins.run(a.id, qid, v, qid in r.correct ? r.correct[qid] : null);
+      const ins = db.prepare('INSERT INTO answers (attempt_id, question_id, value, correct, time_ms) VALUES (?, ?, ?, ?, ?)');
+      for (const [qid, v] of Object.entries(r.clean)) ins.run(a.id, qid, v, qid in r.correct ? r.correct[qid] : null, times[qid] ?? null);
       const sc = db.prepare('INSERT INTO scores (attempt_id, kind, key, score) VALUES (?, ?, ?, ?)');
       for (const [k, v] of Object.entries(r.aptitude)) sc.run(a.id, 'aptitude', k, v);
       for (const [k, v] of Object.entries(r.interest)) sc.run(a.id, 'interest', k, v);
@@ -166,6 +176,7 @@ const routes = {
       items: itemAnalysis(new URL(req.url, 'http://x').searchParams.get('lang')),
       byLang: all('SELECT lang, COUNT(*) n FROM attempts GROUP BY lang ORDER BY n DESC'),
       recent: all(`SELECT s.visitor_id, s.school_level, a.mode, a.status, a.started_at, a.duration_sec, a.overall, a.counselling,
+        (SELECT COUNT(*) FROM answers x WHERE x.attempt_id = a.id AND x.correct IS NOT NULL AND x.time_ms < ${E.RUSH_MS}) rushed,
         (SELECT discipline_id FROM matches m WHERE m.attempt_id = a.id AND rank = 1) top1
         FROM attempts a JOIN students s ON s.id = a.student_id ORDER BY a.id DESC LIMIT 200`),
     });
@@ -174,9 +185,10 @@ const routes = {
   'GET /api/admin/export.csv': (req, res) => {
     if (!isAdmin(req)) return json(res, 401, { error: 'admin key required' });
     const dims = E.DIMS.map((d) => d.id), discs = E.DISCIPLINES.map((d) => d.id);
-    const head = ['visitor_id', 'school_level', 'curious_about', 'mode', 'lang', 'engine_version', 'completed_at', 'duration_sec', 'counselling', 'overall', 'readiness',
+    const head = ['visitor_id', 'school_level', 'curious_about', 'mode', 'lang', 'engine_version', 'completed_at', 'duration_sec', 'rushed_answers', 'counselling', 'overall', 'readiness',
       ...dims.map((d) => 'apt_' + d), ...discs.map((d) => 'interest_' + d), ...discs.map((d) => 'match_' + d), 'top1', 'top2', 'top3'];
-    const rows = db.prepare(`SELECT a.id, s.visitor_id, s.school_level, s.curious_about, a.mode, a.lang, a.engine_version, a.completed_at, a.duration_sec, a.counselling, a.overall
+    const rows = db.prepare(`SELECT a.id, s.visitor_id, s.school_level, s.curious_about, a.mode, a.lang, a.engine_version, a.completed_at, a.duration_sec, a.counselling, a.overall,
+      (SELECT COUNT(*) FROM answers x WHERE x.attempt_id = a.id AND x.correct IS NOT NULL AND x.time_ms < ${E.RUSH_MS}) rushed
       FROM attempts a JOIN students s ON s.id = a.student_id WHERE a.status = 'completed' ORDER BY a.id`).all();
     const sc = db.prepare('SELECT kind, key, score FROM scores WHERE attempt_id = ?');
     const mt = db.prepare('SELECT discipline_id, score, rank FROM matches WHERE attempt_id = ? ORDER BY rank');
@@ -187,7 +199,7 @@ const routes = {
       const s = Object.fromEntries(sc.all(r.id).map((x) => [x.kind + ':' + x.key, x.score]));
       const m = mt.all(r.id);
       const ms = Object.fromEntries(m.map((x) => [x.discipline_id, x.score]));
-      lines.push([r.visitor_id, r.school_level, r.curious_about, r.mode, r.lang, r.engine_version, r.completed_at, r.duration_sec, r.counselling, r.overall, s['readiness:readiness'],
+      lines.push([r.visitor_id, r.school_level, r.curious_about, r.mode, r.lang, r.engine_version, r.completed_at, r.duration_sec, r.rushed, r.counselling, r.overall, s['readiness:readiness'],
         ...dims.map((d) => s['aptitude:' + d]), ...discs.map((d) => s['interest:' + d]), ...discs.map((d) => ms[d]), ...m.slice(0, 3).map((x) => x.discipline_id)].map(cell).join(','));
     }
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="mydiploma-compass.csv"' });

@@ -65,7 +65,7 @@
           ${card('Average interest by area', `<div class="bars">${s.interest.map((x) => bar(disc[x.key].short, x.avg, 100, '%')).join('') || '<p class="note">No data yet</p>'}</div>`)}
         </div>
         ${card(`Question analysis · ${esc(MDC.VERSION)}`, `<label for="il" style="margin-top:0">Language</label><select id="il" style="max-width:220px;margin-bottom:10px">${[['', 'All languages'], ['en', 'English'], ['ms', 'Bahasa Melayu'], ['zh', 'Chinese']].map(([v, l]) => `<option value="${v}" ${v === itemLang ? 'selected' : ''}>${l}</option>`).join('')}</select><div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Question</th><th>Dimension</th><th>Answers</th>
-            <th>Facility</th><th>Separation</th><th>Level now → suggested</th><th>Check</th></tr></thead><tbody>
+            <th>Facility</th><th>Separation</th><th>Median time</th><th>Rushed</th><th>Level now → suggested</th><th>Check</th></tr></thead><tbody>
           ${s.items.map((x) => {
             const q = MDC.BY_ID[x.id];
             const sug = x.n ? (x.facility >= 80 ? 1 : x.facility >= 50 ? 2 : 3) : null;
@@ -73,13 +73,14 @@
               : x.n >= 20 && x.discrimination != null && x.discrimination < 0.1 ? '⚠ Weak separation' : '✓ OK';
             return `<tr><td>${esc(x.id)}</td><td>${esc(q.text)}</td><td>${esc(dim[q.dim].short)}</td><td>${x.n}</td>
               <td>${x.n ? x.facility + '%' : '-'}</td><td>${x.discrimination ?? '-'}</td>
+              <td>${x.medianSec != null ? x.medianSec + 's' : '-'}</td><td>${x.rushedPct != null ? x.rushedPct + '%' : '-'}</td>
               <td>${q.level}${sug && sug !== q.level ? ` → <b>${sug}</b>` : ''}</td><td>${flag}</td></tr>`;
           }).join('')}</tbody></table></div>`,
-          'Facility = average credit students earned on the question (higher means easier). Separation = facility among the top half of students minus the bottom half; aim for 0.2 or more. Suggested level: 1 when facility is 80% or more, 2 at 50–79%, 3 below 50%. Only the current question-bank version is counted; judge after about 30 answers.')}
-        ${card('Recent visitors', `<div style="overflow-x:auto"><table><thead><tr><th>Visitor ID</th><th>Level</th><th>Mode</th><th>Status</th><th>Started (UTC)</th><th>Overall</th><th>Top match</th><th>Counselling</th></tr></thead><tbody>
+          'Facility = average credit students earned on the question (higher means easier). Separation = facility among the top half of students minus the bottom half; aim for 0.2 or more. Suggested level: 1 when facility is 80% or more, 2 at 50–79%, 3 below 50%. Median time = typical seconds to answer; Rushed = share of answers given in under 3 seconds (often a guess). Only the current question-bank version is counted; judge after about 30 answers.')}
+        ${card('Recent visitors', `<p class="note" style="margin-top:0">Rushed = puzzle answers given in under 3 seconds; ⚠ at 3 or more means that visitor's scores may understate their ability.</p><div style="overflow-x:auto"><table><thead><tr><th>Visitor ID</th><th>Level</th><th>Mode</th><th>Status</th><th>Started (UTC)</th><th>Overall</th><th>Rushed</th><th>Top match</th><th>Counselling</th></tr></thead><tbody>
           ${s.recent.map((x) => `<tr><td>${x.status === 'completed' ? `<a href="report.html?id=${encodeURIComponent(x.visitor_id)}" target="_blank">${esc(x.visitor_id)}</a>` : esc(x.visitor_id)}</td>
             <td>${esc(x.school_level || '-')}</td><td>${esc(x.mode)}</td><td>${esc(x.status)}</td><td>${esc(x.started_at)}</td>
-            <td>${x.overall ?? '-'}</td><td>${x.top1 ? esc(disc[x.top1].short) : '-'}</td><td>${x.counselling ? '✓' : ''}</td></tr>`).join('')}
+            <td>${x.overall ?? '-'}</td><td>${x.status === 'completed' ? (x.rushed >= 3 ? `⚠ ${x.rushed}` : x.rushed) : '-'}</td><td>${x.top1 ? esc(disc[x.top1].short) : '-'}</td><td>${x.counselling ? '✓' : ''}</td></tr>`).join('')}
           </tbody></table></div>`)}`;
       document.getElementById('refresh').onclick = load;
       document.getElementById('il').onchange = (e) => { itemLang = e.target.value; load(); };
