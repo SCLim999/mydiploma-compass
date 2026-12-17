@@ -1,6 +1,6 @@
 # MyDiploma Compass
 
-Gamified diploma discovery for Open Day: four challenges, then a personal Future Passport, in a choice of seven looks.
+Gamified diploma discovery for Open Day: four challenges, then a personal Future Passport, in a choice of eight looks.
 
 ## Run
 
@@ -30,8 +30,8 @@ If `ADMIN_KEY` is not set, the server makes a random key at startup and prints i
 |------|---------------|
 | `public/engine.js` | All 54 items, the Quick (27-item: 3 per skill, mixed difficulty) and Full (54-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
 | `public/app.js` | The game flow: welcome screen, challenge map, questions, badges and kiosk idle reset (3 minutes). |
-| `public/theme.js` | The seven looks: which stylesheet loads, icons, and wording that differs by look. |
-| `public/theme-*.css` | One stylesheet per look: `tropical` (warm tropical flat illustration), `boarding` (vintage boarding pass), `board` (board game), `blueprint` (engineering blueprint), `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |
+| `public/theme.js` | The eight looks: which stylesheet loads, icons, and wording that differs by look. |
+| `public/theme-*.css` | One stylesheet per look: `tropical` (warm tropical flat illustration), `boarding` (vintage boarding pass), `board` (board game), `blueprint` (engineering blueprint), `y2k` (Y2K retro web and stickers), `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |
 | `public/pixel.js`, `public/doodles.js` | Pixel-art sprites for the RPG look and pen doodles for the journal look. |
 | `public/report.js` | The Future Passport, sections A to F, with an SVG radar chart. |
 | `public/admin.html` | Open Day metrics and CSV export. |
@@ -49,7 +49,7 @@ The game and the Future Passport are available in English, Bahasa Melayu and Sim
 
 ## Looks
 
-Every page, including the admin dashboard, has seven style buttons at the top: Tropical (the default), Boarding pass, Board game, Blueprint, 8-bit RPG, Journal and Sky islands. The choice switches instantly, even mid-game, and is remembered on that device. Add `?theme=boarding`, `?theme=board`, `?theme=blueprint`, `?theme=rpg`, `?theme=journal` or `?theme=islands` to a link to open it in that look.
+Every page, including the admin dashboard, has eight style buttons at the top: Tropical (the default), Boarding pass, Board game, Blueprint, Y2K, 8-bit RPG, Journal and Sky islands. The choice switches instantly, even mid-game, and is remembered on that device. Add `?theme=boarding`, `?theme=board`, `?theme=blueprint`, `?theme=y2k`, `?theme=rpg`, `?theme=journal` or `?theme=islands` to a link to open it in that look.
 
 On a shared kiosk, the next visitor sees the look the last visitor picked; the 3-minute idle reset does not change it. In the Tropical look the compass needle swings and settles each time the page changes; it stays still for visitors whose device asks for reduced motion.
 
@@ -58,6 +58,8 @@ In the Boarding pass look, the passport adds a check-in counter: a visitor may e
 In the Board game look, each subject area has its own colour, and the passport opens with the study path drawn as a winding board: START at SPM, the top diploma, a rest stop, a choice between degree first or work first, and the finish. It is meant to make the path feel less daunting; it gives no durations or entry promises.
 
 In the Blueprint look, each recommended diploma card carries an engineering drawing: dimension lines for programme duration and tuition fee, a callout with the entry rules, and the matching formula worked through with the student's own numbers. Duration and fee come from `PROGRAMME` in `public/engine.js`, which is empty, so they show "TBC by admissions" until someone fills in real figures (`years` and `fee` in RM per diploma).
+
+In the Y2K look, the passport opens with a 9:16 story card for students to screenshot and post: persona, avatar and top three matches. It deliberately leaves out the visitor ID and QR code, because either one opens the full report. It is hidden when the passport is printed.
 
 **Before Open Day, replace the entry rules.** `ENTRY` in `public/engine.js` holds placeholder requirements (3 credits and a pass in BM for all; a Maths credit for technical diplomas; a Science pass for engineering and science; an English pass for business and design). They are not the college's real requirements; the passport says so in a note, but admissions must confirm or replace them.
 

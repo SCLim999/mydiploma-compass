@@ -136,6 +136,27 @@
     </div>`;
   }
 
+  // ---- Y2K look: a 9:16 card made for screenshots (Instagram Story). Deliberately no visitor ID or QR:
+  // either one opens the student's full report, so neither goes on something meant to be posted.
+  function story(r, meta) {
+    const t = I18N.t, persona = I18N.profile(r.profiles[0]);
+    const star = (cls) => `<span class="st ${cls}" aria-hidden="true">${PIX.icon('star', 28, { y: '#ff4fb4', k: '#2433d6', w: '#ffffff' })}</span>`;
+    return `<section class="section share">
+      <h3>${esc(t('storyTitle'))}</h3><p class="note">${esc(t('storySub'))}</p>
+      <div class="story" role="img" aria-label="${esc(t('storyHead'))}: ${esc(persona.name)}">
+        <div class="story-bar" aria-hidden="true"><span>my_result.jpg</span><i></i><i></i><i></i></div>
+        ${star('s1')}${star('s2')}${star('s3')}<span class="sticker k1" aria-hidden="true">💖</span><span class="sticker k2" aria-hidden="true">✨</span><span class="sticker k3" aria-hidden="true">🎓</span>
+        <p class="story-kicker">${esc(t('storyHead'))}</p>
+        <div class="story-av">${THEME.hero(meta.avatar, 64)}</div>
+        <p class="story-name">${esc(persona.name)}</p>
+        <p class="story-line">${esc(persona.meaning)}</p>
+        <p class="story-kicker">${esc(t('storyTop'))}</p>
+        <ol class="story-top">${r.top3.map((m, i) => `<li><span class="n">${i + 1}</span>${THEME.icon(m.id, 22)}<span class="nm">${esc(I18N.disc(m).short)}</span><b>${pct(m.score)}</b></li>`).join('')}</ol>
+        <p class="story-foot">${esc(t('storyFoot'))}<br><b>MyDiploma Compass</b></p>
+      </div>
+    </section>`;
+  }
+
   // meta: { visitorId, date, schoolLevel (English value), mode, saved, counselling }
   window.renderReport = function (el, r, meta) {
     const t = I18N.t, dims = DIM();
@@ -168,6 +189,7 @@
       </header>
 
       ${THEME.is('board') ? path(r, meta) : ''}
+      ${THEME.is('y2k') ? story(r, meta) : ''}
       <section class="section">${H('secA')}
         <div class="meta">
           <div><b>${esc(t('visitorId'))}</b>${esc(meta.visitorId || t('notSaved'))}</div>
