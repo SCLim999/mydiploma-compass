@@ -1,13 +1,13 @@
-// Visual themes the visitor can pick: warm tropical (default), boarding pass, board game, 8-bit RPG, scrapbook journal, sky islands.
+// Visual themes the visitor can pick: warm tropical (default), boarding pass, board game, blueprint, 8-bit RPG, scrapbook journal, sky islands.
 // Each theme has its own stylesheet (theme-<id>.css), icon set and a few wording overrides.
 // Load in <head> right after <link id="theme-css">, so the right stylesheet applies before first paint.
 (function (root) {
   'use strict';
-  const IDS = ['tropical', 'boarding', 'board', 'rpg', 'journal', 'islands'];
+  const IDS = ['tropical', 'boarding', 'board', 'blueprint', 'rpg', 'journal', 'islands'];
   const NAMES = {
-    en: { tropical: 'Tropical', boarding: 'Boarding pass', board: 'Board game', rpg: '8-bit RPG', journal: 'Journal', islands: 'Sky islands', label: 'Style' },
-    ms: { tropical: 'Tropika', boarding: 'Pas masuk', board: 'Permainan papan', rpg: 'RPG 8-bit', journal: 'Jurnal', islands: 'Pulau langit', label: 'Gaya' },
-    zh: { tropical: '热带', boarding: '登机牌', board: '桌游', rpg: '像素 RPG', journal: '手账', islands: '天空岛', label: '风格' },
+    en: { tropical: 'Tropical', boarding: 'Boarding pass', board: 'Board game', blueprint: 'Blueprint', rpg: '8-bit RPG', journal: 'Journal', islands: 'Sky islands', label: 'Style' },
+    ms: { tropical: 'Tropika', boarding: 'Pas masuk', board: 'Permainan papan', blueprint: 'Pelan biru', rpg: 'RPG 8-bit', journal: 'Jurnal', islands: 'Pulau langit', label: 'Gaya' },
+    zh: { tropical: '热带', boarding: '登机牌', board: '桌游', blueprint: '蓝图', rpg: '像素 RPG', journal: '手账', islands: '天空岛', label: '风格' },
   };
   // Wording that differs by theme; anything not listed uses i18n.js (written for the RPG theme).
   const base = {
@@ -58,6 +58,20 @@
         mapDone: '你走到了棋盘终点！领取你的护照吧。', clearedSub: '走得好！回到棋盘，前往下一格。',
         cleared: '{name} 完成！', youAreHere: '你的棋子', bestMatch: '首选地块', secE: 'E · 你的文凭地块', secF: 'F · 你的下一步' },
     },
+    blueprint: {
+      en: { ...base.en, gameTitle: 'Plan your future like an engineer.', heroSub: 'Four measured challenges, one precise Future Passport.', start: 'Start drafting ✎',
+        chooseAvatar: '1. Choose your drafter', chooseMode: '2. Choose your project scope', mapBrief: 'Project plan: complete each stage to finish your Future Passport',
+        mapDone: 'All stages signed off. Your passport drawing is ready.', clearedSub: 'Stage signed off. Back to the plan for the next one.',
+        cleared: '{name}: signed off', youAreHere: 'You are here', bestMatch: 'Best fit', secE: 'E · Diploma drawings', secF: 'F · Next steps' },
+      ms: { ...base.ms, gameTitle: 'Rancang masa depan anda seperti jurutera.', heroSub: 'Empat cabaran terukur, satu Pasport Masa Depan yang tepat.', start: 'Mula melukis ✎',
+        chooseAvatar: '1. Pilih pelukis anda', chooseMode: '2. Pilih skop projek anda', mapBrief: 'Pelan projek: lengkapkan setiap peringkat untuk menyiapkan Pasport Masa Depan anda',
+        mapDone: 'Semua peringkat telah disahkan. Lukisan pasport anda sudah sedia.', clearedSub: 'Peringkat disahkan. Kembali ke pelan untuk peringkat seterusnya.',
+        cleared: '{name}: disahkan', youAreHere: 'Anda di sini', bestMatch: 'Paling sesuai', secE: 'E · Lukisan diploma', secF: 'F · Langkah seterusnya' },
+      zh: { ...base.zh, gameTitle: '像工程师一样规划你的未来。', heroSub: '四个精确测量的挑战，一本精准的未来护照。', start: '开始绘图 ✎',
+        chooseAvatar: '1. 选择你的绘图员', chooseMode: '2. 选择项目范围', mapBrief: '项目计划：完成每个阶段，绘制你的未来护照',
+        mapDone: '所有阶段都已签核。你的护照图纸已经完成。', clearedSub: '阶段已签核。回到计划，进入下一阶段。',
+        cleared: '{name}：已签核', youAreHere: '你在这里', bestMatch: '最佳匹配', secE: 'E · 文凭图纸', secF: 'F · 下一步' },
+    },
     rpg: {},
     journal: {
       en: { ...base.en, mapDone: 'Every page done! Claim your passport.', mapBrief: 'Your plan: finish each page to reach your Future Passport',
@@ -83,6 +97,7 @@
     secD: 'check', secE: 'compass', secF: 'cap', star: 'star', cleared: 'star', title: 'compass' };
   const BOARD = { title: '✈️', passport: '🛂', star: '🛂', cleared: '🛂', quick: '🛫', full: '🌏' };
   const BOARDGAME = { title: '🎲', passport: '🏁', star: '⭐', cleared: '🎲', quick: '🎲', full: '🗺️' };
+  const BLUE = { title: '📐', passport: '📋', star: '✔️', cleared: '📐', quick: '📏', full: '📐' };
   const EMOJI = { title: '🧭', passport: '🎓', star: '🏅', cleared: '🏅', quick: '⚡', full: '🌍' };
   // Tropical: a flat compass whose needle swings and settles (CSS animates .needle).
   const compass = (size) => `<svg class="compass" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">
@@ -122,7 +137,7 @@
       if (id === 'tropical' && (key === 'title' || key === 'cleared')) return compass(size);
       if (id === 'tropical' && key === 'star') return emo('🌺', size);
       if (id !== 'rpg' && id !== 'journal' && key.startsWith('sec')) return '';
-      return emo((id === 'boarding' && BOARD[key]) || (id === 'board' && BOARDGAME[key]) || EMOJI[key] || engineEmoji(key), size);
+      return emo((id === 'boarding' && BOARD[key]) || (id === 'board' && BOARDGAME[key]) || (id === 'blueprint' && BLUE[key]) || EMOJI[key] || engineEmoji(key), size);
     },
     hero: (avatar, size = 36, label) => (id === 'rpg' ? root.PIX.hero(avatar, size, label) : emo(avatar, size)),
     // Rating-scale marker for answer k (1–5).
@@ -134,7 +149,7 @@
     here(avatar, text) {
       if (id === 'rpg') return `<span class="here" aria-hidden="true">${text}${root.PIX.hero(avatar, 36)}</span>`;
       if (id === 'journal') return `<span class="here" aria-hidden="true"><span class="av">${avatar}</span>${root.DOODLE.arrow(46)}${text}</span>`;
-      if (id === 'tropical' || id === 'boarding' || id === 'board') return `<span class="here" aria-hidden="true"><span class="av">${avatar}</span>${text}</span>`;
+      if (['tropical', 'boarding', 'board', 'blueprint'].includes(id)) return `<span class="here" aria-hidden="true"><span class="av">${avatar}</span>${text}</span>`;
       return `<span class="here" aria-hidden="true">${avatar}</span>`;
     },
     // Replay the compass needle swing (the top-bar compass stays on screen between pages).
@@ -142,7 +157,7 @@
       if (typeof document === 'undefined') return;
       document.querySelectorAll('.compass .needle').forEach((n) => { n.classList.remove('swing'); n.getBoundingClientRect(); n.classList.add('swing'); });
     },
-    doneMark: (text) => (id === 'rpg' ? text : id === 'journal' ? root.DOODLE.check(30) : ['tropical', 'boarding', 'board'].includes(id) ? '✓' : '🏅'),
+    doneMark: (text) => (id === 'rpg' ? text : id === 'journal' ? root.DOODLE.check(30) : ['tropical', 'boarding', 'board', 'blueprint'].includes(id) ? '✓' : '🏅'),
     // Pen underline under page headings (journal only).
     underline: () => (id === 'journal' ? root.DOODLE.squiggle() : ''),
     switcher(el, onChange) {

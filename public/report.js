@@ -117,6 +117,25 @@
     </section>`;
   }
 
+  // ---- Blueprint look: each diploma card gets a drawing with dimension lines (duration, fee),
+  // an entry-requirements callout and the matching formula worked through with this student's numbers.
+  function drawing(m, r) {
+    const t = I18N.t, sub = t('subj'), p = MDC.PROGRAMME[m.id] || {};
+    const rule = { ...MDC.ENTRY.base, ...MDC.ENTRY[m.id] };
+    const entry = [t('needCredits', { n: rule.credits }), ...rule.credit.map((s) => t('needCredit', { s: sub[s] })), ...rule.pass.map((s) => t('needPass', { s: sub[s] }))].join(t('listSep'));
+    const n = (v) => (v == null ? '–' : Math.round(v));
+    const parts = [m.aptitude, m.interest, r.readiness];
+    const formula = parts.every((v) => v != null) ? `M = 0.6×${n(parts[0])} + 0.3×${n(parts[1])} + 0.1×${n(parts[2])} ≈ ${n(m.score)}` : '';
+    const dim = (label, value) => `<div class="dim"><span class="dim-line" aria-hidden="true"></span><span class="dim-text"><small>${esc(label)}</small>${esc(value)}</span></div>`;
+    return `<div class="dwg">
+      ${dim(t('dimDuration'), p.years ? t('years', { n: p.years }) : t('tbc'))}
+      ${dim(t('dimFee'), p.fee ? 'RM ' + Number(p.fee).toLocaleString() : t('tbc'))}
+      <p class="callout"><small>${esc(t('dimEntry'))}</small>${esc(entry)}</p>
+      ${formula ? `<p class="formula" title="${esc(t('formulaL'))}">${formula}</p>` : ''}
+      <div class="title-block"><span>${esc(t('dwgNo'))} MDC-${m.id}</span><span>${esc(t('scaleL'))}</span></div>
+    </div>`;
+  }
+
   // meta: { visitorId, date, schoolLevel (English value), mode, saved, counselling }
   window.renderReport = function (el, r, meta) {
     const t = I18N.t, dims = DIM();
@@ -182,6 +201,7 @@
             <span class="chip">${esc(I18N.band(m.band))}</span>
             <p>${esc(t('buildsOn', { a: m.strengths.map((id) => (dims[id] || { short: id }).short).join(t('and')) }))}${esc(t('sentSep'))}${esc(I18N.quad(m.quadrant, m.quadrantText))}</p>
             <p class="note">${esc(d.about)}</p>
+            ${THEME.is('blueprint') ? drawing(m, r) : ''}
           </div>`; }).join('')}
         </div>
         <details style="margin-top:18px"><summary>${esc(t('seeAll'))}</summary>

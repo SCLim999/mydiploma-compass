@@ -342,6 +342,10 @@
     return { ok: !missing.length, missing };
   }
 
-  const api = { VERSION, GRADES, CORE, ENTRY, eligible, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
+  // Programme facts shown on the blueprint drawings. null shows "to be confirmed".
+  // shortcut: empty until admissions supplies real durations and fees; fill in years (number) and fee (RM per programme).
+  const PROGRAMME = { D1: {}, D2: {}, D3: {}, D4: {}, D5: {}, D6: {}, D7: {}, D8: {} };
+
+  const api = { VERSION, GRADES, CORE, ENTRY, eligible, PROGRAMME, PERMS, DIMS, DISCIPLINES, QUESTIONS, INTEREST, READINESS, ALL, BY_ID, STAGES, SCALE, SCALE_AGREE, QUICK, pick, score, band };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MDC = api;
 })(typeof window !== 'undefined' ? window : globalThis);
