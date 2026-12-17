@@ -12,7 +12,7 @@
   const fresh = () => ({ mode: 'quick', avatar: AVATARS[0], schoolLevel: '', curious: '', consent: false,
     plan: null, stage: 0, idx: 0, answers: {}, done: [], startedAt: 0, attemptId: null, visitorId: null, token: null, screen: null });
   S = fresh();
-  const show = (fn) => { S.screen = fn; fn(); };
+  const show = (fn) => { S.screen = fn; fn(); THEME.spin(); };
 
   // Language switch re-renders whatever screen is showing.
   I18N.switcher(document.getElementById('lang'), () => { THEME.mount(); S.screen && S.screen(); });
