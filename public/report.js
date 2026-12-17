@@ -12,16 +12,17 @@
     const poly = dims.map((d, i) => pt(i, (R * (apt[d.id] ?? 0)) / 100).join(',')).join(' ');
     const labels = dims.map((d, i) => {
       const [x, y] = pt(i, R + 26);
-      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="15" font-weight="700" fill="#26313f">${esc(names[d.id].short)} ${pct(apt[d.id])}</text>`;
+      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" class="r-label" font-size="15" font-weight="700">${esc(names[d.id].short)} ${pct(apt[d.id])}</text>`;
     }).join('');
-    return `<svg viewBox="-45 -5 430 330" role="img" aria-label="${esc(I18N.t('secB'))}">
-      ${[0.25, 0.5, 0.75, 1].map((f) => `<polygon points="${ring(f)}" fill="none" stroke="#c9bfae" stroke-dasharray="3 4"/>`).join('')}
-      ${dims.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${pt(i, R)[0]}" y2="${pt(i, R)[1]}" stroke="#c9bfae"/>`).join('')}
-      <polygon points="${poly}" fill="#ffe45cb3" stroke="#2350a8" stroke-width="3" stroke-linejoin="round"/>${labels}</svg>`;
+    return `<svg class="radar" viewBox="-45 -5 430 330" role="img" aria-label="${esc(I18N.t('secB'))}">
+      ${[0.25, 0.5, 0.75, 1].map((f) => `<polygon class="r-grid" points="${ring(f)}" fill="none"/>`).join('')}
+      ${dims.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${pt(i, R)[0]}" y2="${pt(i, R)[1]}" class="r-grid"/>`).join('')}
+      <polygon class="r-area" points="${poly}"/>${labels}</svg>`;
   }
 
-  const bar = (label, v, cls = '') =>
-    `<div class="bar"><span>${esc(label)}</span><div class="track"><div class="fill ${cls}" style="width:${v ?? 0}%"></div></div><b>${pct(v)}</b></div>`;
+  const pts = (v) => (v == null ? 'n/a' : Math.round(v) + '/100');
+  const bar = (label, v, kind = 'hp', icon = '') =>
+    `<div class="bar ${kind}"><span>${icon}${esc(label)}</span><div class="track"><div class="fill" style="width:${v ?? 0}%"></div></div><b>${pts(v)}</b></div>`;
 
   // meta: { visitorId, date, schoolLevel (English value), mode, saved, counselling }
   window.renderReport = function (el, r, meta) {
@@ -33,26 +34,25 @@
     const level = levelIdx >= 0 ? t('levels')[levelIdx] : meta.schoolLevel;
     const int = MDC.DISCIPLINES.map((d) => ({ d, v: r.interest[d.id] })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
     const tips = [...(r.weakDims || []).map((id) => I18N.sug(id, '')).filter(Boolean), t('booth', { x: I18N.disc(r.matches[0]).short })];
-    const H = (key, icon) => `<h3>${DOODLE[icon](28)}${esc(t(key))}</h3>`;
-    const NOTES = ['note-y', 'note-p', 'note-g'], TILT = [-1.5, 1.2, -.8];
+    const H = (key) => `<h3>${THEME.icon(key, 28)}${esc(t(key))}</h3>`;
     el.innerHTML = `
     <article class="card passport">
       <header>
         <div>
-          <div class="note">MyDiploma Compass · Open Day</div>
+          <div class="kicker">MyDiploma Compass · Open Day</div>
           <h1>${esc(t('title'))}</h1>
-          <div class="persona"><span class="hl">${esc(t('persona', { name: persona.name }))}</span></div>
+          <div class="persona">${THEME.hero(meta.avatar, 56)}<div>${t('yourClass') ? `<small>${esc(t('yourClass'))}</small>` : ''}<strong><span class="hl">${esc(t('persona', { name: persona.name }))}</span></strong></div></div>
           <p>${esc(t('personaLine', { m: persona.meaning, a: persona.action }))}</p>
           ${r.profiles.length > 1 ? `<div class="note">${esc(t('also'))} ${r.profiles.slice(1).map((p) => esc(I18N.profile(p).name)).join(t('listSep'))}</div>` : ''}
         </div>
         <div class="qr-box">
-          ${meta.saved ? `<div class="polaroid tape">${QR.svg(link, 150)}<b>${esc(t('scanQr'))}</b></div>
+          ${meta.saved ? `<div class="qr-win">${QR.svg(link, 150)}<b>${esc(t('scanQr'))}</b></div>
             ${local ? '<div class="note">Staff: phones cannot open "localhost". Open the game using the server\'s network address.</div>' : ''}` : ''}
           <button class="btn secondary no-print" onclick="window.print()">${esc(t('savePdf'))}</button>
         </div>
       </header>
 
-      <section class="section">${H('secA', 'pencil')}
+      <section class="section">${H('secA')}
         <div class="meta">
           <div><b>${esc(t('visitorId'))}</b>${esc(meta.visitorId || t('notSaved'))}</div>
           <div><b>${esc(t('date'))}</b>${esc(meta.date)}</div>
@@ -62,34 +62,36 @@
       </section>
 
       <section class="section two">
-        <div>${H('secB', 'brain')}${radar(r.aptitude)}</div>
+        <div>${H('secB')}${radar(r.aptitude)}</div>
         <div>
-          ${H('secC', 'star')}
-          <div class="bars">${int.map((x) => bar(I18N.disc(x.d).short, x.v, 'int')).join('')}</div>
-          <div style="margin-top:22px">${H('secD', 'check')}</div>
-          <div class="bars">${bar(t('readiness'), r.readiness)}</div>
+          ${H('secC')}
+          <div class="bars">${int.map((x) => bar(I18N.disc(x.d).short, x.v, 'mp', THEME.icon(x.d.id, 18))).join('')}</div>
+          <div style="margin-top:22px">${H('secD')}</div>
+          <div class="bars">${bar(t('readiness'), r.readiness, 'exp')}</div>
           <p class="note">${esc(t('readinessNote'))}</p>
         </div>
       </section>
 
-      <section class="section">${H('secE', 'compass')}
+      <section class="section">${H('secE')}
+        ${t('hpMp') ? `<p class="note legend">${esc(t('hpMp'))}</p>` : ''}
         <div class="grid top3">${r.top3.map((m, i) => { const d = I18N.disc(m); return `
-          <div class="disc sticky tape ${NOTES[i]}" style="--r:${TILT[i]}deg">
-            ${i === 0 ? `<span class="best" aria-hidden="true">${esc(t('bestMatch'))}${DOODLE.arrow(44)}</span>` : ''}
-            <div class="rank">#${i + 1} <span class="icon">${m.icon}</span></div>
+          <div class="disc${i ? '' : ' first'}">
+            ${i === 0 ? `<span class="best">${esc(t('bestMatch'))}</span>` : ''}
+            <div class="rank">#${i + 1} ${THEME.icon(m.id, 40)}</div>
             <h4>${esc(d.name)}</h4>
             <div class="pct"><span class="hl${i ? ' green' : ''}">${pct(m.score)}</span></div>
+            <div class="bars stats">${bar('HP', m.score, 'hp stat')}${bar('MP', m.interest, 'mp stat')}</div>
             <span class="chip">${esc(I18N.band(m.band))}</span>
             <p>${esc(t('buildsOn', { a: m.strengths.map((id) => (dims[id] || { short: id }).short).join(t('and')) }))}${esc(t('sentSep'))}${esc(I18N.quad(m.quadrant, m.quadrantText))}</p>
             <p class="note">${esc(d.about)}</p>
           </div>`; }).join('')}
         </div>
         <details style="margin-top:18px"><summary>${esc(t('seeAll'))}</summary>
-          <div class="bars" style="margin-top:10px">${r.matches.map((m) => bar(`${m.icon} ${I18N.disc(m).short}`, m.score)).join('')}</div>
+          <div class="bars" style="margin-top:10px">${r.matches.map((m) => bar(I18N.disc(m).short, m.score, 'hp', THEME.icon(m.id, 18))).join('')}</div>
         </details>
       </section>
 
-      <section class="section">${H('secF', 'cap')}
+      <section class="section">${H('secF')}
         <ul class="tips">${tips.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
       </section>
 

@@ -96,4 +96,14 @@ for (let i = 0; i < 30; i++) { const q37 = Object.values(E.pick('full')).flat().
 // Every visual is keyed to a real question and option.
 for (const id of Object.keys(V.STEM)) assert.ok(E.BY_ID[id], 'stem ' + id);
 for (const [id, opts] of Object.entries(V.OPT)) assert.strictEqual(opts.length, E.BY_ID[id].options.length, 'option pictures ' + id);
+const PIX = require('./public/pixel.js');
+for (const [n, rows] of Object.entries(PIX.SPRITES)) assert(rows.length === 12 && rows.every((r) => r.length === 12), 'sprite ' + n + ' is not 12x12');
+for (const n of [...Object.values(PIX.STAGE), ...Object.values(PIX.DISC)]) assert(PIX.SPRITES[n], 'missing sprite ' + n);
 console.log('visuals ok');
+
+// Themes: every wording override must name a real UI key, in every language
+const THEME = require('./public/theme.js');
+const UI = require('./public/i18n.js').UI;
+for (const [id, langs] of Object.entries(THEME.WORDS)) for (const [lang, words] of Object.entries(langs)) for (const key of Object.keys(words)) assert.ok(key in UI.en, `theme ${id} ${lang}: unknown key ${key}`);
+for (const id of ['journal', 'islands']) { THEME.set(id); assert.strictEqual(THEME.word('zh', 'passport'), '未来护照'); }
+console.log('themes ok');

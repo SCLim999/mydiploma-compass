@@ -66,12 +66,12 @@ function isAdmin(req) {
 }
 
 function loadReport(visitorId) {
-  const a = db.prepare(`SELECT a.*, s.visitor_id, s.school_level FROM attempts a JOIN students s ON s.id = a.student_id
+  const a = db.prepare(`SELECT a.*, s.visitor_id, s.school_level, s.avatar FROM attempts a JOIN students s ON s.id = a.student_id
     WHERE s.visitor_id = ? AND a.status = 'completed' ORDER BY a.id DESC LIMIT 1`).get(visitorId);
   if (!a) return null;
   const answers = Object.fromEntries(db.prepare('SELECT question_id, value FROM answers WHERE attempt_id = ?').all(a.id).map((r) => [r.question_id, r.value]));
   const { clean, correct, ...result } = E.score(answers); // never send the answer key back
-  return { result, meta: { visitorId: a.visitor_id, date: a.completed_at.slice(0, 10), schoolLevel: a.school_level, mode: a.mode, counselling: !!a.counselling } };
+  return { result, meta: { visitorId: a.visitor_id, date: a.completed_at.slice(0, 10), schoolLevel: a.school_level, mode: a.mode, avatar: a.avatar, counselling: !!a.counselling } };
 }
 
 // Item analysis for the current question-bank version: facility (mean credit) and discrimination

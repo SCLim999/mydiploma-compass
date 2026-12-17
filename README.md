@@ -1,6 +1,6 @@
 # MyDiploma Compass
 
-Gamified diploma discovery for Open Day: four island challenges, then a personal Future Passport.
+Gamified diploma discovery for Open Day: four challenges, then a personal Future Passport, in a choice of three looks.
 
 ## Run
 
@@ -29,7 +29,10 @@ If `ADMIN_KEY` is not set, the server makes a random key at startup and prints i
 | File | What it holds |
 |------|---------------|
 | `public/engine.js` | All 54 items, the Quick (18-item) and Full (54-item) selection, scoring, 8-discipline matching, profiles and suggestions. The browser and the server both use this file. |
-| `public/app.js` | The game flow: welcome screen, island map, questions, badges and kiosk idle reset (3 minutes). |
+| `public/app.js` | The game flow: welcome screen, challenge map, questions, badges and kiosk idle reset (3 minutes). |
+| `public/theme.js` | The three looks: which stylesheet loads, icons, and wording that differs by look. |
+| `public/theme-*.css` | One stylesheet per look: `rpg` (8-bit RPG), `journal` (scrapbook) and `islands` (sky islands). |
+| `public/pixel.js`, `public/doodles.js` | Pixel-art sprites for the RPG look and pen doodles for the journal look. |
 | `public/report.js` | The Future Passport, sections A to F, with an SVG radar chart. |
 | `public/admin.html` | Open Day metrics and CSV export. |
 | `server.js` | Static files, the JSON API and the SQLite schema. |
@@ -43,6 +46,12 @@ The game and the Future Passport are available in English, Bahasa Melayu and Sim
 - Each attempt records its language. It appears in the CSV, and the admin question analysis can be filtered by language. This shows whether a translation makes a question harder.
 - The admin dashboard stays in English.
 - Have language teachers review the translated questions before Open Day. A small wording change can change a logic question's answer.
+
+## Looks
+
+Every page, including the admin dashboard, has three style buttons at the top: 8-bit RPG (the default), Journal and Sky islands. The choice switches instantly, even mid-game, and is remembered on that device. Add `?theme=journal` or `?theme=islands` to a link to open it in that look.
+
+On a shared kiosk, the next visitor sees the look the last visitor picked; the 3-minute idle reset does not change it.
 
 ## Visual questions
 

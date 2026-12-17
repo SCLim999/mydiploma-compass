@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-12-10T06:22:37.813Z",
         "reason": "Claude triage: L80 is the floating-island grass lip (inset 0 -6px shadow on a rounded island shape matching the user's reference image), not a card side accent"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/theme-islands.css"
+        ],
+        "createdAt": "2026-12-17T00:00:55.671Z",
+        "reason": "Claude triage: L83 is the floating-island grass lip (inset 0 -6px shadow on the rounded island top), restored from the original sky theme; same false positive already ignored for the old style.css"
       }
     ]
   }

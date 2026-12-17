@@ -1,4 +1,4 @@
-// MyDiploma Compass game flow: welcome → island map → 4 challenges → Future Passport.
+// MyDiploma Compass game flow (look comes from theme.js): title screen → map → 4 challenges → Future Passport.
 (function () {
   const app = document.getElementById('app');
   const status = document.getElementById('status');
@@ -15,7 +15,8 @@
   const show = (fn) => { S.screen = fn; fn(); };
 
   // Language switch re-renders whatever screen is showing.
-  I18N.switcher(document.getElementById('lang'), () => S.screen && S.screen());
+  I18N.switcher(document.getElementById('lang'), () => { THEME.mount(); S.screen && S.screen(); });
+  addEventListener('themechange', () => S.screen && S.screen());
 
   // Kiosk idle reset
   let last = Date.now();
@@ -27,7 +28,7 @@
     if (!S.startedAt || S.finished) return (status.hidden = true);
     const s = Math.floor((Date.now() - S.startedAt) / 1000);
     status.hidden = false;
-    status.textContent = `${S.avatar} ⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    status.innerHTML = `${THEME.hero(S.avatar, 22)} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }, 1000);
 
   const api = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -36,20 +37,22 @@
   function welcome() {
     S.finished = false;
     app.innerHTML = `
-      <div class="hero"><h1>${esc(t('hero1'))}<br>${esc(t('hero2'))}</h1>${DOODLE.squiggle()}
+      <div class="hero"><h1>${THEME.icon('title', 72)}${esc(t('gameTitle'))}</h1>${THEME.underline()}
         <p>${esc(t('heroSub'))}</p></div>
       <div class="card" style="max-width:760px;margin:0 auto">
+        ${THEME.is('rpg') ? `<div class="dialog"><div class="portrait">${PIX.icon('guide', 60)}</div>
+          <div class="speech"><b>${esc(t('npc'))}</b><p class="more">${esc(t('npcHello'))}</p></div></div>` : ''}
         <label>${esc(t('chooseAvatar'))}</label>
-        <div class="grid avatars">${AVATARS.map((a) => `<button class="choice" data-av="${a}" aria-pressed="${a === S.avatar}" aria-label="Avatar ${a}">${a}</button>`).join('')}</div>
+        <div class="grid avatars">${AVATARS.map((a, i) => `<button class="choice" data-av="${a}" aria-pressed="${a === S.avatar}" aria-label="${esc(t('heroN', { n: i + 1 }))}">${THEME.hero(a, 56)}</button>`).join('')}</div>
         <label>${esc(t('chooseMode'))}</label>
         <div class="grid modes">
-          <button class="choice" data-mode="quick" aria-pressed="${S.mode === 'quick'}"><b>⚡ ${esc(t('quick'))}</b><small>${esc(t('quickInfo'))}</small></button>
-          <button class="choice" data-mode="full" aria-pressed="${S.mode === 'full'}"><b>🌍 ${esc(t('full'))}</b><small>${esc(t('fullInfo'))}</small></button>
+          <button class="choice" data-mode="quick" aria-pressed="${S.mode === 'quick'}"><b>${THEME.icon('quick', 22)} ${esc(t('quick'))}</b><small>${esc(t('quickInfo'))}</small></button>
+          <button class="choice" data-mode="full" aria-pressed="${S.mode === 'full'}"><b>${THEME.icon('full', 22)} ${esc(t('full'))}</b><small>${esc(t('fullInfo'))}</small></button>
         </div>
         <label for="level">${esc(t('level'))}</label>
         <select id="level"><option value="">${esc(t('select'))}</option>${LEVELS.map((l, i) => `<option value="${esc(l)}" ${l === S.schoolLevel ? 'selected' : ''}>${esc(t('levels')[i])}</option>`).join('')}</select>
         <label for="curious">${esc(t('curious'))} <span class="note">${esc(t('optional'))}</span></label>
-        <select id="curious"><option value="">${esc(t('notSure'))}</option>${MDC.DISCIPLINES.map((d) => `<option value="${d.id}" ${d.id === S.curious ? 'selected' : ''}>${d.icon} ${esc(I18N.disc(d).name)}</option>`).join('')}</select>
+        <select id="curious"><option value="">${esc(t('notSure'))}</option>${MDC.DISCIPLINES.map((d) => `<option value="${d.id}" ${d.id === S.curious ? 'selected' : ''}>${esc(I18N.disc(d).name)}</option>`).join('')}</select>
         <label class="consent"><input type="checkbox" id="consent" ${S.consent ? 'checked' : ''}>
           <span>${esc(t('consent'))} <i>${esc(t('consentNo'))}</i></span></label>
         <div class="btn-row"><button class="btn" id="go" disabled>${esc(t('start'))}</button></div>
@@ -77,25 +80,22 @@
   function map() {
     const stages = MDC.STAGES;
     const stops = [...stages.map((st, i) => ({ ...st, ...I18N.stage(st), i })), { id: 'passport', name: t('passport'), blurb: t('passportBlurb'), i: stages.length }];
-    const NOTES = ['note-y', 'note-p', 'note-g', 'note-b', 'note-y'], TILT = [-2, 1.5, -1, 2, -1.5];
     app.innerHTML = `
-      <div class="hero"><h2>${esc(t(S.done.length === stages.length ? 'mapDone' : 'mapBrief'))}</h2>${DOODLE.squiggle()}</div>
+      <div class="hero"><h2>${esc(t(S.done.length === stages.length ? 'mapDone' : 'mapBrief'))}</h2>${THEME.underline()}</div>
       <div class="trail">
         ${stops.map((st) => {
           const state = S.done.includes(st.id) ? 'done' : st.i === S.done.length ? 'current' : 'locked';
           const count = st.id === 'passport' ? '' : t('nQuestions', { n: S.plan[st.id].length });
-          return `<button class="stop sticky ${NOTES[st.i]} ${state}" style="--r:${TILT[st.i]}deg" data-i="${st.i}" ${state !== 'current' ? 'aria-disabled="true"' : ''}>
-            ${state === 'current' ? `<span class="here" aria-hidden="true"><span class="av">${S.avatar}</span>${DOODLE.arrow(46)}${esc(t('youAreHere'))}</span>` : ''}
-            ${state === 'done' ? `<span class="stamp" aria-label="done">${DOODLE.check(30)}</span>` : ''}
-            ${DOODLE[DOODLE.STAGE[st.id]](44)}
+          return `<button class="stop ${state}" data-i="${st.i}" ${state !== 'current' ? 'aria-disabled="true"' : ''}>
+            <span class="art">${state === 'current' ? THEME.here(S.avatar, esc(t('youAreHere'))) : ''}${state === 'done' ? `<span class="clear">${THEME.doneMark(esc(t('clearTag')))}</span>` : ''}${(state === 'locked' && THEME.icon('lock', 48)) || THEME.icon(st.id, 48)}</span>
+            <span class="label"><span class="lv">${esc(t('stageN', { n: st.i + 1 }))}</span>
             <span class="name">${esc(st.name)}</span>
             <span class="blurb">${esc(st.blurb)}</span>
-            <span class="count">${esc(count)}</span>
-            ${st.i < stages.length ? `<span class="next">${DOODLE.arrow(40)}</span>` : ''}
+            <span class="count">${esc(count)}</span></span>
           </button>`;
         }).join('')}
       </div>
-      <div class="badges">${S.done.map((id) => `<span class="badge">${DOODLE.star(22)} ${esc(I18N.stage(stages.find((s) => s.id === id)).name)}</span>`).join('')}</div>`;
+      <div class="badges">${S.done.map((id) => `<span class="badge">${THEME.icon('star', 22)} ${esc(I18N.stage(stages.find((s) => s.id === id)).name)}</span>`).join('')}</div>`;
     app.querySelectorAll('.stop.current').forEach((b) => (b.onclick = () => {
       const i = +b.dataset.i;
       if (i === stages.length) return finish();
@@ -108,11 +108,10 @@
     const total = Object.values(S.plan).flat().length, answered = Object.keys(S.answers).length;
     const tq = I18N.q(q);
     const scale = I18N.scale(q.kind, q.kind === 'interest' ? MDC.SCALE : MDC.SCALE_AGREE);
-    const faces = ['😐', '🙂', '😊', '😃', '🤩'];
     app.innerHTML = `
       <div class="progress" role="progressbar" aria-valuenow="${answered}" aria-valuemax="${total}"><div style="width:${(answered / total) * 100}%"></div></div>
       <div class="card question">
-        <span class="tag">${DOODLE[DOODLE.STAGE[st.id]](26)} ${esc(I18N.stage(st).name)} · ${S.idx + 1} / ${items.length}</span>
+        <span class="tag">${THEME.icon(st.id, 26)} ${esc(I18N.stage(st).name)} · ${S.idx + 1} / ${items.length}</span>
         <h2>${esc(tq.text)}</h2>
         ${q.code ? `<pre class="code" lang="en">${esc(q.code)}</pre>` : ''}
         ${VIS.STEM[q.id] ? `<div class="stem-vis">${VIS.STEM[q.id]()}</div>` : ''}
@@ -120,7 +119,7 @@
           : q.kind === 'cognitive'
           ? `<div class="grid options${VIS.OPT[q.id] ? ' pics' : ''}">${q.shuffledOptions.map((o, k) => { const pic = VIS.OPT[q.id] && VIS.OPT[q.id][o.i];
               return `<button class="choice${pic ? ' pic' : ''}" data-v="${o.i}">${pic ? pic() : ''}<span><b>${'ABCD'[k]}.</b> ${esc(tq.options[o.i])}</span></button>`; }).join('')}</div>`
-          : `<div class="grid scale">${scale.map((s, k) => `<button class="choice" data-v="${k + 1}"><span aria-hidden="true">${faces[k]}</span>${esc(s)}</button>`).join('')}</div>`}
+          : `<div class="grid scale">${scale.map((s, k) => `<button class="choice" data-v="${k + 1}">${THEME.rate(k + 1)}${esc(s)}</button>`).join('')}</div>`}
       </div>`;
     const answer = (v) => {
       S.answers[q.id] = v;
@@ -170,7 +169,7 @@
 
   function cleared(st) {
     app.innerHTML = `<div class="card cleared" style="max-width:560px;margin:40px auto">
-      <div class="big" aria-hidden="true">${DOODLE.star(84)}</div><h2>${esc(t('cleared', { name: I18N.stage(st).name }))}</h2>
+      <div class="big" aria-hidden="true">${THEME.icon('cleared', 84)}</div><h2>${esc(t('cleared', { name: I18N.stage(st).name }))}</h2>
       <p>${esc(t('clearedSub'))}</p>
       <div class="btn-row"><button class="btn" id="next">${esc(t('continue'))}</button></div></div>`;
     app.querySelector('#next').onclick = () => show(map);
@@ -185,7 +184,7 @@
       if (r) { result = r.result; saved = true; }
     }
     if (!result) result = MDC.score(S.answers); // offline or not consented: score in the browser
-    const meta = { visitorId: saved ? S.visitorId : '', date: new Date().toISOString().slice(0, 10), schoolLevel: S.schoolLevel, mode: S.mode, saved };
+    const meta = { visitorId: saved ? S.visitorId : '', date: new Date().toISOString().slice(0, 10), schoolLevel: S.schoolLevel, mode: S.mode, avatar: S.avatar, saved };
     show(() => {
       renderReport(app, result, meta);
       const again = document.createElement('div');
